@@ -20,8 +20,8 @@ A :class:`~usansemble.role_cast.RoleCast` is the single source of truth: the gri
 is a view of it, refreshed from :meth:`RoleCast.as_rows` after every change. A
 refresh replaces only the grid's rows, so column widths, column order and the
 scroll position set by the user are kept; it drops the selection, and the
-buttons are disabled again. Runs are listed by decreasing run number, as in the ``RunsSelector``
-table.
+buttons are disabled again. Runs are listed by decreasing run number, as
+``RunsSelector`` sorts the runs it fetches.
 """
 
 import asyncio

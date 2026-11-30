@@ -59,15 +59,15 @@ def _row_name(row: Row) -> str:
 class RoleCast:
     """The role assignments of the fetched runs, keyed by run number.
 
-    Assignments are ordered by decreasing run number, the order in which the
-    ``IPTSTable`` of ``RunsSelector`` lists the runs, whatever order
-    :meth:`add_runs` receives them in. Runs are added by :meth:`add_runs` and
+    Assignments are ordered by decreasing run number, the order in which
+    ``RunsSelector`` sorts the runs it fetches, whatever order :meth:`add_runs`
+    receives them in. Runs are added by :meth:`add_runs` and
     leave only through :meth:`remove`.
 
     Runs sharing a name belong to one USANS measurement, so they always share a
     role: :meth:`assign` sets the role of whole name groups, and a newly fetched
-    run takes the role of the runs with its name already in the cast. Names are compared exactly, as the
-    title double-click of ``RunsSelector`` compares titles.
+    run takes the role of the runs with its name already in the cast. Names are
+    compared exactly, as ``RunsSelector`` groups runs by title.
     """
 
     def __init__(self) -> None:
