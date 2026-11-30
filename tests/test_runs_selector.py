@@ -1,23 +1,21 @@
 """Tests for the RunsSelector composite widget.
 
-``RunsSelector`` packages pyoncatng's ``OncatLogin`` + ``IPTSTable``. The tests
+``RunsSelector`` packages pyoncatng's ``OncatLogin`` + ``IPTSRunGroupFrozenTable``. The tests
 use NiceGUI's in-process ``user`` simulation; the ``fake_agent`` fixture patches
 ``pyoncatng.core.service.build_agent`` so the login card (and the table it feeds)
 run against a scriptable agent. A test reaches the live element through
 ``user.find`` and scripts ``Run.list`` before loading.
 """
 
-import json
+from types import MappingProxyType, SimpleNamespace
 
 import pytest
 from nicegui.testing import User
-from pyoncatng.widgets.iptstable import IPTSTable
+from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.login import OncatLogin
 
 from usansemble.widgets.runs_selector import (
     CLEAR_BUTTON_LABEL,
-    DISABLED_TITLE_ROW_CLASS,
-    EMPTY_TITLE_ROW_CSS,
     FETCH_BUTTON_LABEL,
     FETCHED_MESSAGE,
     ID_COLUMN,
@@ -38,15 +36,19 @@ SAMPLE_RUN = {
 }
 
 
+# The event NiceGUI sends when the user changes the selection; a Load sends empty args instead.
+USER_SELECTION = SimpleNamespace(args={"source": "rowClicked"})
+
+
 def _selector(user: User) -> RunsSelector:
     return next(iter(user.find(RunsSelector).elements))
 
 
-def _row(run_id: int) -> dict:
-    """A table row as ``IPTSTable`` builds it, for the given run number."""
+def _row(run_id: int, title: str = "Align:500 10min cure with SI") -> dict:
+    """A run row as ``IPTSRunGroupFrozenTable`` builds it, for the given run number."""
     return {
         "ID": run_id,
-        "Title": "Align:500 10min cure with SI",
+        "Title": title,
         "Start Time": "2020-11-23T20:31:23.874765-05:00",
         "Total Counts": 261607,
     }
@@ -55,14 +57,39 @@ def _row(run_id: int) -> dict:
 def _stub_selection(selector: RunsSelector, rows: list) -> None:
     """Make the table report ``rows`` as selected.
 
-    ``IPTSTable.selected_rows`` round-trips to AG Grid in the browser, which the
+    ``selected_source_rows`` round-trips to AG Grid in the browser, which the
     in-process simulation cannot do, so it is replaced with an async stub.
     """
 
     async def _selected_rows():
         return list(rows)
 
-    selector.table.selected_rows = _selected_rows
+    selector.table.selected_source_rows = _selected_rows
+
+
+def _inner_grid(selector: RunsSelector):
+    """The grid of the current inner table, which every Load replaces."""
+    return selector.table._table._table
+
+
+def _stub_group_selection(selector: RunsSelector, *group_indexes: int) -> None:
+    """Make the current grid report the groups ``group_indexes`` as selected."""
+
+    async def _selected_rows():
+        return [{"_group_index": index} for index in group_indexes]
+
+    _inner_grid(selector).get_selected_rows = _selected_rows
+
+
+async def _load(selector: RunsSelector, fake_agent, runs: list) -> None:
+    fake_agent.run_result = runs
+    selector.table._input.value = "24703"
+    await selector.table._on_load()
+
+
+def _run(run_id: int, title: str) -> dict:
+    """A run as returned by ONCat, for the given run number and title."""
+    return {**SAMPLE_RUN, "id": run_id, "datafiles.raw.metadata.entry.title": title}
 
 
 async def test_runs_selector_renders(user: User, fake_agent) -> None:
@@ -70,7 +97,7 @@ async def test_runs_selector_renders(user: User, fake_agent) -> None:
     await user.open("/runs")
     await user.should_see(kind=RunsSelector)
     await user.should_see(kind=OncatLogin)
-    await user.should_see(kind=IPTSTable)
+    await user.should_see(kind=IPTSRunGroupFrozenTable)
     await user.should_see("IPTS:")
     await user.should_see("Load")
     await user.should_see("Connect")
@@ -80,11 +107,12 @@ async def test_runs_selector_exposes_login_and_table(user: User, fake_agent) -> 
     await user.open("/runs")
     selector = _selector(user)
     assert isinstance(selector.login, OncatLogin)
-    assert isinstance(selector.table, IPTSTable)
+    assert isinstance(selector.table, IPTSRunGroupFrozenTable)
     # The table shares the login's agent; both are the injected fake.
     assert selector.agent is selector.login.agent
     assert selector.table._agent is fake_agent
     assert selector.table._processing_variables == list(PROCESSING_VARIABLES)
+    assert selector.table.group_column == TITLE_COLUMN
 
 
 async def test_runs_selector_load_populates_table(user: User, fake_agent) -> None:
@@ -100,65 +128,10 @@ async def test_runs_selector_load_populates_table(user: User, fake_agent) -> Non
     assert fake_agent.run_kwargs["experiment"] == "IPTS-24703"
     assert fake_agent.run_kwargs["facility"] == "SNS"
     assert fake_agent.run_kwargs["instrument"] == "USANS"
-    # The child RunTable carries the mapped row.
-    assert table._table.options["rowData"] == [
-        {
-            "ID": 33221,
-            "Title": "Align:0 stop rheometer",
-            "Start Time": "2020-11-24T06:33:53.879457667-05:00",
-            "Total Counts": 258881,
-        }
+    # The inner grid carries one row for the run's title group.
+    assert _inner_grid(selector).options["rowData"] == [
+        {"Title": "Align:0 stop rheometer", "First": 33221, "Last": 33221, "Size": 1, "_group_index": 0}
     ]
-
-
-@pytest.mark.usefixtures("fake_agent")
-async def test_runs_selector_installs_title_double_click_handler(user: User) -> None:
-    await user.open("/runs")
-    selector = _selector(user)
-
-    # The handler is a client-side AG Grid option (NiceGUI compiles a ":"-prefixed
-    # key into a JS function), so only its presence and shape can be checked here.
-    handler = selector.table._table.options[":onCellDoubleClicked"]
-    assert "onCellDoubleClicked" not in selector.table._table.options
-    # Ctrl (and Cmd on macOS) switches from replacing to appending to the selection.
-    assert "ctrlKey" in handler
-    assert "metaKey" in handler
-    # Invalid cell events must leave the existing selection unchanged.
-    assert 'String(wanted).trim() === ""' in handler
-    # Replacing clears first; both branches end by selecting the matching rows.
-    assert "deselectAll" in handler
-    assert "setNodesSelected" in handler
-
-
-@pytest.mark.usefixtures("fake_agent")
-async def test_runs_selector_disables_rows_without_titles(user: User) -> None:
-    await user.open("/runs")
-    selector = _selector(user)
-    options = selector.table._table.options
-
-    # AG Grid ignores a top-level ``isRowSelectable`` when ``rowSelection`` is an
-    # object, so the predicate must live inside it.
-    assert isinstance(options["rowSelection"], dict)
-    assert ":isRowSelectable" not in options
-    selectable = options["rowSelection"][":isRowSelectable"]
-    assert json.dumps(TITLE_COLUMN) in selectable
-    assert 'String(value).trim() !== ""' in selectable
-
-    row_class_rule = options["rowClassRules"][f":{DISABLED_TITLE_ROW_CLASS}"]
-    assert json.dumps(TITLE_COLUMN) in row_class_rule
-    assert row_class_rule.startswith("(params) => !")
-    assert DISABLED_TITLE_ROW_CLASS in EMPTY_TITLE_ROW_CSS
-
-
-@pytest.mark.usefixtures("fake_agent")
-async def test_title_double_click_handler_targets_the_title_column(user: User) -> None:
-    await user.open("/runs")
-    selector = _selector(user)
-
-    # Guards against a PROCESSING_VARIABLES reorder silently pointing the gesture
-    # at the wrong column.
-    assert TITLE_COLUMN == "Title"
-    assert json.dumps(TITLE_COLUMN) in selector.table._table.options[":onCellDoubleClicked"]
 
 
 @pytest.mark.usefixtures("fake_agent")
@@ -212,7 +185,7 @@ async def test_clear_selection_deselects_rows_and_disables_fetch(user: User, mon
     async def deselect_all(name):
         calls.append(name)
 
-    monkeypatch.setattr(selector.table._table, "run_grid_method", deselect_all)
+    monkeypatch.setattr(_inner_grid(selector), "run_grid_method", deselect_all)
     selector._fetch_button.set_enabled(True)
 
     await selector._on_clear_selection()
@@ -228,19 +201,19 @@ async def test_fetch_button_follows_the_selection(user: User) -> None:
     selector = _selector(user)
 
     _stub_selection(selector, [_row(33221)])
-    await selector._on_selection_change()
+    await selector._on_selection_change(USER_SELECTION)
     assert selector._fetch_button.enabled is True
     assert selector._clear_button.enabled is True
 
     _stub_selection(selector, [])
-    await selector._on_selection_change()
+    await selector._on_selection_change(USER_SELECTION)
     assert selector._fetch_button.enabled is False
     assert selector._clear_button.enabled is False
 
     untitled = _row(33222)
     untitled[TITLE_COLUMN] = " "
     _stub_selection(selector, [untitled])
-    await selector._on_selection_change()
+    await selector._on_selection_change(USER_SELECTION)
     assert selector._fetch_button.enabled is False
     assert selector._clear_button.enabled is False
 
@@ -359,34 +332,109 @@ async def test_loading_new_runs_disables_the_fetch_button(user: User) -> None:
     await user.open("/runs")
     selector = _selector(user)
     _stub_selection(selector, [_row(33221)])
-    await selector._on_selection_change()
+    await selector._on_selection_change(USER_SELECTION)
     await selector._on_fetch()
     assert selector._fetch_button.enabled is True
 
-    # A Load rebuilds the grid, dropping the selection; the row numbers now
-    # address different runs, so the button must not stay enabled.
-    selector._on_table_rebuilt()
+    # A Load replaces the table, dropping the selection; the table then sends an
+    # event with empty args, which must disable the buttons without asking the grid.
+    async def _unreachable():
+        raise AssertionError("the grid must not be queried after a Load")
+
+    selector.table.selected_source_rows = _unreachable
+    await selector._on_selection_change(SimpleNamespace(args={}))
 
     assert selector._fetch_button.enabled is False
+    assert selector._clear_button.enabled is False
     # The runs captured before the reload are kept.
     assert [row[ID_COLUMN] for row in selector.fetched_runs] == [33221]
 
 
-@pytest.mark.usefixtures("fake_agent")
-async def test_table_rebuild_is_wired_to_grid_ready(user: User) -> None:
+async def test_load_shows_one_row_per_title(user: User, fake_agent) -> None:
     await user.open("/runs")
     selector = _selector(user)
 
-    # NiceGUI rebuilds the grid on every update, so gridReady is the event that
-    # signals the selection was dropped.
-    handlers = [
-        listener.handler for listener in selector.table._table._event_listeners.values() if listener.type == "gridReady"
+    runs = [_run(3, "B"), _run(2, "A"), _run(1, "A")]
+    await _load(selector, fake_agent, runs)
+
+    assert _inner_grid(selector).options["rowData"] == [
+        {"Title": "B", "First": 3, "Last": 3, "Size": 1, "_group_index": 0},
+        {"Title": "A", "First": 1, "Last": 2, "Size": 2, "_group_index": 1},
     ]
-    assert selector._on_table_rebuilt in handlers
+
+
+async def test_fetch_takes_every_run_of_the_selected_groups(user: User, fake_agent) -> None:
+    await user.open("/runs")
+    selector = _selector(user)
+    seen: list[list[dict]] = []
+    selector.on_runs_fetched(seen.append)
+    await _load(selector, fake_agent, [_run(3, "B"), _run(1, "A"), _run(2, "A")])
+    _stub_group_selection(selector, 1)
+
+    await selector._on_fetch()
+
+    # Plain dicts, by decreasing run number, although the table holds frozen rows.
+    assert [row[ID_COLUMN] for row in selector.fetched_runs] == [2, 1]
+    assert all(type(row) is dict for row in selector.fetched_runs)
+    assert [row[ID_COLUMN] for row in seen[0]] == [2, 1]
+    await user.should_see(FETCHED_MESSAGE.format(n=2))
+
+
+@pytest.mark.usefixtures("fake_agent")
+async def test_fetch_converts_frozen_rows_to_plain_values(user: User) -> None:
+    await user.open("/runs")
+    selector = _selector(user)
+    row = MappingProxyType({**_row(33221), "Total Counts": (1, 2, MappingProxyType({"a": (3,)}))})
+    _stub_selection(selector, [row])
+
+    await selector._on_fetch()
+
+    fetched = selector.fetched_runs[0]
+    assert fetched["Total Counts"] == [1, 2, {"a": [3]}]
+    fetched["Total Counts"][2]["a"].append(4)
+    assert selector.fetched_runs[0]["Total Counts"] == [1, 2, {"a": [3]}]
+
+
+async def test_group_without_title_is_not_fetchable(user: User, fake_agent) -> None:
+    await user.open("/runs")
+    selector = _selector(user)
+    await _load(selector, fake_agent, [_run(3, "A"), _run(2, ""), _run(1, "")])
+
+    # Only the untitled group is selected: the buttons stay disabled.
+    _stub_group_selection(selector, 1)
+    await selector._on_selection_change(USER_SELECTION)
+    assert selector._fetch_button.enabled is False
+
+    # Selected with a titled group, its runs are left out of the fetch.
+    _stub_group_selection(selector, 0, 1)
+    await selector._on_fetch()
+    assert [row[ID_COLUMN] for row in selector.fetched_runs] == [3]
+
+
+async def test_clear_selection_reaches_the_table_replaced_by_a_load(user: User, fake_agent, monkeypatch) -> None:
+    await user.open("/runs")
+    selector = _selector(user)
+    await _load(selector, fake_agent, [_run(1, "A")])
+    first_grid = _inner_grid(selector)
+    await _load(selector, fake_agent, [_run(2, "B")])
+    grid = _inner_grid(selector)
+    assert grid is not first_grid
+    calls = []
+
+    async def deselect_all(name):
+        calls.append(name)
+
+    monkeypatch.setattr(grid, "run_grid_method", deselect_all)
+    selector._fetch_button.set_enabled(True)
+
+    await selector._on_clear_selection()
+
+    assert calls == ["deselectAll"]
+    assert selector._fetch_button.enabled is False
 
 
 def test_fetch_sorts_on_the_table_key_column() -> None:
-    # IPTSTable prepends the key column itself, so a rename there would silently
+    # The table prepends the key column itself, so a rename there would silently
     # break the sort; ID_COLUMN aliases that constant.
     assert ID_COLUMN == "ID"
     assert ID_COLUMN not in [label for label, _ in PROCESSING_VARIABLES]

@@ -1,43 +1,40 @@
 """A composite NiceGUI widget: sign in to ONCat and browse an experiment's runs.
 
-``RunsSelector`` packages the arrangement that pyoncatng's ``tutorial-iptstable``
-demo wires up inline -- an :class:`~pyoncatng.widgets.login.OncatLogin` card above
-an :class:`~pyoncatng.widgets.iptstable.IPTSTable` -- as a single reusable widget.
-The user signs in, types an IPTS number, and the table fills with that
-experiment's runs for a fixed facility/instrument (USANS by default).
+``RunsSelector`` packages the arrangement that pyoncatng's grouped-table demo wires up
+inline -- an :class:`~pyoncatng.widgets.login.OncatLogin` card above an
+:class:`~pyoncatng.widgets.iptsrungroupfrozentable.IPTSRunGroupFrozenTable` -- as a single
+reusable widget. The user signs in, types an IPTS number, and the table fills with that
+experiment's runs for a fixed facility/instrument (USANS by default), one row per title: the
+runs of one USANS measurement share a title, so each row stands for a whole sequence, with the
+columns Title, First, Last and Size.
 
-It is the first building block of usansemble: later steps of the config-assembly
-flow consume the authenticated agent and the runs selected here. The selection
-itself is read through ``IPTSTable`` (``selected_rows()`` /
-``on_selection_change()``); on top of AG Grid's stock click gestures
-(click/Ctrl+click/Shift+click) this widget adds a **double-click** that selects
-every run sharing the double-clicked run's title, since the runs of one USANS
-measurement share a title -- see :data:`_SELECT_BY_TITLE_JS`.
+It is the first building block of usansemble: later steps of the config-assembly flow consume
+the authenticated agent and the runs selected here. Groups are selected with AG Grid's stock
+click gestures (click/Ctrl+click/Shift+click); the table reads the selection back as the runs
+of the selected groups (``selected_source_rows()``).
 
-A **Fetch Runs** button below the table captures the current selection. AG Grid
-returns selected rows in the order the selection was built, so the captured rows
-are sorted by decreasing run number before being stored, the order in which
-ONCat lists the runs and the table shows them. Consumers read them
-through :attr:`RunsSelector.fetched_runs` or subscribe with
-:meth:`RunsSelector.on_runs_fetched`. Rows without a title are shown as disabled
-and cannot be selected or fetched. A **Clear Selection** button beside the fetch
-button deselects all highlighted rows. Both buttons are enabled only while the
-table holds a selection; clearing the selection or loading another IPTS disables
-them again.
+A **Fetch Runs** button below the table captures the runs of the selected groups. They are
+sorted by decreasing run number before being stored, the order in which ONCat lists the runs.
+Consumers read them through :attr:`RunsSelector.fetched_runs` or subscribe with
+:meth:`RunsSelector.on_runs_fetched`. Runs without a title are never fetched. A **Clear
+Selection** button beside the fetch button deselects all highlighted rows. Both buttons are
+enabled only while the table holds a selection of runs with a title; clearing the selection or
+loading another IPTS disables them again.
 """
 
-import copy
-import json
+from collections.abc import Mapping
 from typing import Any, Callable, List, Optional
 
 from nicegui import ui
+from pyoncatng import by_pv
 from pyoncatng.configuration import get_data
+from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 
-# ``IPTSTable`` always prepends its key column (the run number) to the caller's
+# ``IPTSRunGroupFrozenTable`` always prepends its key column (the run number) to the caller's
 # processing variables, so the ID column name is not in PROCESSING_VARIABLES
 # below; alias the widget's own constant to stay in step with it.
 from pyoncatng.widgets.iptstable import KEY_COLUMN as ID_COLUMN
-from pyoncatng.widgets.iptstable import IPTSTable, Row
+from pyoncatng.widgets.iptstable import Row
 from pyoncatng.widgets.login import OncatLogin
 
 PROCESSING_VARIABLES = (
@@ -46,53 +43,15 @@ PROCESSING_VARIABLES = (
     ("Total Counts", "datafiles.raw.metadata.entry.total_counts"),
 )
 
-# The column whose value groups the runs of one measurement. In ``IPTSTable`` the
-# column name is also the header label and the row-dict key, so this is the field
-# to match on in the grid's row data.
+# The column whose value groups the runs of one measurement. It is the row-dict key
+# of a run's title and the header of the group column.
 TITLE_COLUMN = PROCESSING_VARIABLES[0][0]
 
-# Client-side AG Grid ``onCellDoubleClicked`` handler: double-clicking a cell
-# selects every row sharing that row's title, replacing the previous selection;
-# holding Ctrl (or Cmd on macOS) unions the matches into the previous selection
-# instead. It has to run in the browser because NiceGUI's AG Grid event payload
-# drops the underlying MouseEvent, so the server never sees the Ctrl modifier.
-# NiceGUI turns an options key prefixed with ":" into a real JS function.
-_SELECT_BY_TITLE_JS = f"""
-(params) => {{
-    const field = {json.dumps(TITLE_COLUMN)};
-    const wanted = params.data ? params.data[field] : undefined;
-    if (wanted == null || String(wanted).trim() === "") return;
-    const additive = !!(params.event && (params.event.ctrlKey || params.event.metaKey));
-    const nodes = [];
-    params.api.forEachNode((node) => {{
-        if (node.data && node.data[field] === wanted) nodes.push(node);
-    }});
-    if (!additive) params.api.deselectAll();
-    params.api.setNodesSelected({{ nodes: nodes, newValue: true, source: "api" }});
-}}
-"""
-
-DISABLED_TITLE_ROW_CLASS = "usansemble-empty-title-row"
-EMPTY_TITLE_ROW_CSS = (
-    f".ag-row.{DISABLED_TITLE_ROW_CLASS} {{ "
-    "background-color: #f3f4f6 !important; color: #9ca3af !important; "
-    "cursor: not-allowed; }}"
-)
-_HAS_TITLE_JS = f"""
-(data) => {{
-    const value = data ? data[{json.dumps(TITLE_COLUMN)}] : undefined;
-    return value != null && String(value).trim() !== "";
-}}
-"""
-
-# Gesture cheat-sheet captioning the table. The single-click gestures come from AG
-# Grid's multi-row selection, the double-click ones from _SELECT_BY_TITLE_JS. Both
-# additive gestures name Ctrl *and* Cmd: the handler accepts metaKey and AG Grid
-# treats Cmd as Ctrl on macOS, so Mac users should see the gesture documented.
+# Gesture cheat-sheet captioning the table. The gestures come from AG Grid's multi-row
+# selection, and Ctrl/Cmd are both named because AG Grid treats Cmd as Ctrl on macOS.
 SELECTION_HELP = (
-    "Click selects a run · Ctrl/Cmd+click toggles · Shift+click selects a range · "
-    "Double-click selects every run with the same title · "
-    "Ctrl/Cmd+double-click adds them to the selection"
+    "Click selects a title · Ctrl/Cmd+click toggles · Shift+click selects a range · "
+    "Fetch Runs takes every run of the selected titles"
 )
 
 # The button capturing the selection, and the two outcomes it reports.
@@ -102,17 +61,23 @@ FETCHED_MESSAGE = "Fetched {n} run(s)."
 NO_SELECTION_MESSAGE = "Select at least one run first."
 
 
-def _copy_rows(rows: List[Row]) -> List[Row]:
-    """Deep-copy a row list, so nothing in it is shared with the caller.
+def _thaw(value: Any) -> Any:
+    """Rebuild ``value`` with mutable containers: mappings as dicts, lists and tuples as lists.
 
-    Row values are scalars today (run number, title, timestamp, counts), but a
-    row holds whatever the ONCat projection returned (``IPTSTable.rows_from_runs``
-    copies ``run.get(path)`` verbatim), and a metadata path may yield a list or a
-    nested dict. Copying in depth keeps the boundary intact whatever the columns
-    are configured to fetch. It is the same boundary pyoncatng's ``RunTable``
-    draws around its own rows, in depth rather than one level.
+    ``IPTSRunGroupFrozenTable`` hands out read-only rows (``MappingProxyType`` and tuples),
+    which ``copy.deepcopy`` cannot copy. Rebuilding every container also leaves nothing
+    shared with the caller, whatever the columns are configured to fetch.
     """
-    return copy.deepcopy(list(rows))
+    if isinstance(value, Mapping):
+        return {key: _thaw(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_thaw(item) for item in value]
+    return value
+
+
+def _copy_rows(rows: List[Row]) -> List[Row]:
+    """Copy a row list into plain dicts and lists, so nothing in it is shared with the caller."""
+    return [_thaw(row) for row in rows]
 
 
 def _row_has_title(row: Row) -> bool:
@@ -122,7 +87,7 @@ def _row_has_title(row: Row) -> bool:
 
 
 class RunsSelector(ui.column):
-    """An ``OncatLogin`` card above an ``IPTSTable``, packaged as one widget.
+    """An ``OncatLogin`` card above an ``IPTSRunGroupFrozenTable``, packaged as one widget.
 
     Params
     ------
@@ -134,9 +99,9 @@ class RunsSelector(ui.column):
         Config key used by ``OncatLogin`` to look up the client ID as
         ``<key>_id`` in the ``[login.oncat]`` section.
     facility : str, optional
-        Facility passed to the ``IPTSTable``. Defaults to ``"SNS"``.
+        Facility passed to the ``IPTSRunGroupFrozenTable``. Defaults to ``"SNS"``.
     instrument : str, optional
-        Instrument passed to the ``IPTSTable``. Defaults to ``"USANS"``.
+        Instrument passed to the ``IPTSRunGroupFrozenTable``. Defaults to ``"USANS"``.
     table_height : str, optional
         CSS height applied to the table (AG Grid needs a concrete height).
         Defaults to ``"600px"``.
@@ -178,8 +143,8 @@ class RunsSelector(ui.column):
         return self._login
 
     @property
-    def table(self) -> IPTSTable:
-        """The embedded IPTS run table."""
+    def table(self) -> IPTSRunGroupFrozenTable:
+        """The embedded table of runs grouped by title."""
         return self._table
 
     @property
@@ -232,8 +197,10 @@ class RunsSelector(ui.column):
                 orientation=self._login_orientation,
             )
             self._table = (
-                IPTSTable(
+                IPTSRunGroupFrozenTable(
                     agent=self._login.agent,
+                    grouping_function=by_pv(TITLE_COLUMN),
+                    group_column=TITLE_COLUMN,
                     facility=self._facility,
                     instrument=self._instrument,
                     processing_variables=PROCESSING_VARIABLES,
@@ -241,33 +208,13 @@ class RunsSelector(ui.column):
                 .classes("w-full")
                 .style(f"height: {self._table_height}")
             )
-            self._configure_grid()
             self._add_selection_help()
             self._add_fetch_button()
-
-    def _configure_grid(self) -> None:
-        """Configure title-aware selection behavior on the embedded grid.
-
-        The gesture is a property of the AG Grid options, so it can be installed
-        on the ``IPTSTable`` instance without subclassing it. ``IPTSTable`` keeps
-        the grid private, hence the reach into ``_table``; should pyoncatng grow a
-        public hook for this, only this method needs to change.
-        """
-        ui.add_css(EMPTY_TITLE_ROW_CSS)
-        grid = self._table._table
-        grid.options[":onCellDoubleClicked"] = _SELECT_BY_TITLE_JS
-        # ``RunTable`` configures ``rowSelection`` as an object, and AG Grid then
-        # reads the predicate from that object, ignoring the top-level option.
-        grid.options["rowSelection"][":isRowSelectable"] = f"(node) => ({_HAS_TITLE_JS})(node.data)"
-        grid.options.setdefault("rowClassRules", {})
-        grid.options["rowClassRules"][f":{DISABLED_TITLE_ROW_CLASS}"] = f"(params) => !({_HAS_TITLE_JS})(params.data)"
-        # Push the new option in case the widget is built after the client connected.
-        grid.update()
 
     def _add_selection_help(self) -> None:
         """Caption the table with the click gestures it supports.
 
-        ``IPTSTable`` is a ``ui.card`` and NiceGUI elements are re-enterable
+        ``IPTSRunGroupFrozenTable`` is a ``ui.card`` and NiceGUI elements are re-enterable
         context managers, so this appends the caption as the card's last child --
         below the table, inside the card.
         """
@@ -290,12 +237,6 @@ class RunsSelector(ui.column):
         self._fetch_status = ui.label("").classes("text-xs text-gray-500")
         self._fetch_status.set_visibility(False)
         self._table.on_selection_change(self._on_selection_change)
-        # A Load replaces the rows through NiceGUI's aggrid update method, which
-        # destroys and recreates the grid rather than patching it; the selection
-        # is dropped without a selectionChanged event, so the button has to be
-        # reset on the rebuild instead. ``gridReady`` fires on every rebuild.
-        # ``IPTSTable`` keeps its grid private, hence the reach into ``_table``.
-        self._table._table.on("gridReady", self._on_table_rebuilt)
 
     # -- fetching -----------------------------------------------------------
 
@@ -313,36 +254,42 @@ class RunsSelector(ui.column):
         self._fetch_button.set_enabled(enabled)
         self._clear_button.set_enabled(enabled)
 
-    async def _on_selection_change(self, _event: Any = None) -> None:
-        """Enable the selection buttons only while the table has a selection."""
-        rows = await self._table.selected_rows()
+    async def _on_selection_change(self, event: Any) -> None:
+        """Enable the selection buttons only while the table has a selection.
+
+        After every Load the table sends this callback an event with empty ``args``: the
+        new table has no selection, and its grid may not be mounted in the browser yet, so
+        the buttons are disabled without asking the grid. Loading another IPTS replaces the
+        runs, so a selection must not survive it. Already-fetched runs are kept: they were
+        captured deliberately, and the status line still describes them. The event parameter
+        has no default because NiceGUI passes the event only to a callback that requires it.
+        """
+        if not event.args:
+            self._set_selection_buttons_enabled(False)
+            return
+        rows = await self._table.selected_source_rows()
         self._set_selection_buttons_enabled(any(_row_has_title(row) for row in rows))
 
-    def _on_table_rebuilt(self, _event: Any = None) -> None:
-        """Disable the selection buttons whenever the grid is rebuilt.
-
-        Loading another IPTS replaces the rows, so any highlighted row numbers
-        now address different runs and the selection must not be fetchable.
-        Already-fetched runs are kept: they were captured deliberately, and the
-        status line still describes them.
-        """
-        self._set_selection_buttons_enabled(False)
-
     async def _on_clear_selection(self, _event: Any = None) -> None:
-        """Deselect every highlighted row and disable fetching immediately."""
-        await self._table._table.run_grid_method("deselectAll")
+        """Deselect every highlighted row and disable fetching immediately.
+
+        ``IPTSRunGroupFrozenTable`` replaces its inner table on every Load and offers no
+        public way to deselect, so the grid (``RunGroupFrozenTable._table``, a ``RunTable``)
+        is reached through two private attributes at the time of the click, never earlier.
+        Should pyoncatng grow a public method for this, only this method needs to change.
+        """
+        await self._table._table._table.run_grid_method("deselectAll")
         self._set_selection_buttons_enabled(False)
 
     async def _on_fetch(self, _event: Any = None) -> None:
         """Capture the selected runs, ordered by decreasing run number.
 
-        ``selected_rows()`` reaches AG Grid's ``getSelectedRows``, which returns
-        the rows in the order the selection was built (Ctrl+click order, or the
-        order the title double-click handler selected them), so the rows are
-        sorted here into the order in which ONCat lists them. ``int`` keeps the
-        ordering numeric should ONCat ever report the run number as a string.
+        ``selected_source_rows()`` returns the runs of the selected groups, ordered by
+        group, so the rows are sorted here into the order in which ONCat lists them.
+        ``int`` keeps the ordering numeric should ONCat ever report the run number as a
+        string. Runs without a title are left out.
         """
-        rows = [row for row in await self._table.selected_rows() if _row_has_title(row)]
+        rows = [row for row in await self._table.selected_source_rows() if _row_has_title(row)]
         if not rows:
             # Reaching here means the enabled state was stale, so correct it and
             # report the reason. Any previously fetched runs are left intact.
