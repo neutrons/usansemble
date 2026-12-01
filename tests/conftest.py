@@ -1,7 +1,7 @@
 """Shared fixtures: point pyoncatng's config loader at a bundled test INI and
 inject a scriptable fake ONCat agent.
 
-usansemble reuses pyoncatng's ``OncatLogin``/``IPTSTable``, so the ONCat wiring
+usansemble reuses pyoncatng's ``OncatLogin``/``IPTSRunGroupFrozenTable``, so the ONCat wiring
 under test lives in the ``pyoncatng`` package; the fixtures patch it there.
 """
 
@@ -25,7 +25,7 @@ def fake_agent(monkeypatch):
     """Patch pyoncatng's ``build_agent`` so widgets use a scriptable fake agent.
 
     ``OncatLogin`` builds its agent through ``pyoncatng.core.service.build_agent``;
-    patching it makes ``RunsSelector``'s login (and the ``IPTSTable`` it feeds)
+    patching it makes ``RunsSelector``'s login (and the ``IPTSRunGroupFrozenTable`` it feeds)
     use the returned :class:`FakeAgent`.
     """
     agent = FakeAgent()

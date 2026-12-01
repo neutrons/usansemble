@@ -28,11 +28,12 @@ pyoncatng's `OncatLogin` and `IPTSRunGroupFrozenTable`:
    run number), Last (the highest run number) and Size (the number of runs).
 3. Select titles in the table: click selects one title, Ctrl/Cmd+click toggles
    a title, and Shift+click selects a range. A selection always takes every run
-   of a title. Runs without a title form a row with an empty Title, whose runs
-   cannot be fetched.
+   of a title. Runs without a title, or with a blank one, appear in rows with an
+   empty Title, whose runs cannot be fetched.
 4. Click **Clear Selection** to deselect all highlighted titles and start over.
-   Like **Fetch Runs**, this button is enabled only while the table has a
-   selection. Clearing the selection disables both buttons again.
+   This button is enabled only while the table has a selection, even if the
+   selection holds only the row with an empty Title, which **Fetch Runs** cannot
+   take. Clearing the selection disables both buttons again.
 5. Click **Fetch Runs** to capture every run of the highlighted titles. The
    button stays disabled until the table has a selection of runs with a title,
    and the captured runs are ordered by decreasing run number, regardless of

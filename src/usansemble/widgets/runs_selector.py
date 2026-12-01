@@ -58,7 +58,7 @@ SELECTION_HELP = (
 FETCH_BUTTON_LABEL = "Fetch Runs"
 CLEAR_BUTTON_LABEL = "Clear Selection"
 FETCHED_MESSAGE = "Fetched {n} run(s)."
-NO_SELECTION_MESSAGE = "Select at least one run first."
+NO_SELECTION_MESSAGE = "Select at least one title first."
 
 
 def _thaw(value: Any) -> Any:
@@ -156,8 +156,8 @@ class RunsSelector(ui.column):
     def fetched_runs(self) -> List[Row]:
         """The runs captured by the last **Fetch Runs**, by decreasing run number.
 
-        Each **Fetch Runs** click replaces this with whatever is highlighted at
-        the time; nothing else does. Loading another IPTS or signing out leaves
+        Each **Fetch Runs** click replaces this with the runs of the titles
+        highlighted at the time; nothing else does. Loading another IPTS or signing out leaves
         the last capture in place, so it stays available to the later steps of
         the config-assembly flow until the user fetches again.
 
@@ -245,14 +245,16 @@ class RunsSelector(ui.column):
         self._fetch_status.set_text(text)
         self._fetch_status.set_visibility(bool(text))
 
-    def _set_selection_buttons_enabled(self, enabled: bool) -> None:
-        """Enable or disable both selection buttons together.
+    def _update_selection_buttons(self, rows: List[Row]) -> None:
+        """Set both selection buttons from the selected ``rows``.
 
-        Every path that reacts to the selection goes through here, so the two
-        buttons cannot drift into disagreeing about whether a selection exists.
+        **Clear Selection** is enabled while any row is highlighted, **Fetch Runs** only while
+        a highlighted row has a title: the group without a title can be cleared but not
+        fetched. Every path that reacts to the selection goes through here, so the two buttons
+        cannot drift into disagreeing about what is selected. No rows disables both.
         """
-        self._fetch_button.set_enabled(enabled)
-        self._clear_button.set_enabled(enabled)
+        self._fetch_button.set_enabled(any(_row_has_title(row) for row in rows))
+        self._clear_button.set_enabled(bool(rows))
 
     async def _on_selection_change(self, event: Any) -> None:
         """Enable the selection buttons only while the table has a selection.
@@ -265,10 +267,9 @@ class RunsSelector(ui.column):
         has no default because NiceGUI passes the event only to a callback that requires it.
         """
         if not event.args:
-            self._set_selection_buttons_enabled(False)
+            self._update_selection_buttons([])
             return
-        rows = await self._table.selected_source_rows()
-        self._set_selection_buttons_enabled(any(_row_has_title(row) for row in rows))
+        self._update_selection_buttons(await self._table.selected_source_rows())
 
     async def _on_clear_selection(self, _event: Any = None) -> None:
         """Deselect every highlighted row and disable fetching immediately.
@@ -279,7 +280,7 @@ class RunsSelector(ui.column):
         Should pyoncatng grow a public method for this, only this method needs to change.
         """
         await self._table._table._table.run_grid_method("deselectAll")
-        self._set_selection_buttons_enabled(False)
+        self._update_selection_buttons([])
 
     async def _on_fetch(self, _event: Any = None) -> None:
         """Capture the selected runs, ordered by decreasing run number.
@@ -289,11 +290,12 @@ class RunsSelector(ui.column):
         ``int`` keeps the ordering numeric should ONCat ever report the run number as a
         string. Runs without a title are left out.
         """
-        rows = [row for row in await self._table.selected_source_rows() if _row_has_title(row)]
+        selected = await self._table.selected_source_rows()
+        rows = [row for row in selected if _row_has_title(row)]
         if not rows:
             # Reaching here means the enabled state was stale, so correct it and
             # report the reason. Any previously fetched runs are left intact.
-            self._set_selection_buttons_enabled(False)
+            self._update_selection_buttons(selected)
             self._set_fetch_status(NO_SELECTION_MESSAGE)
             return
         self._fetched_runs = sorted(_copy_rows(rows), key=lambda row: int(row[ID_COLUMN]), reverse=True)

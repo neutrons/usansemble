@@ -7,6 +7,7 @@ run against a scriptable agent. A test reaches the live element through
 ``user.find`` and scripts ``Run.list`` before loading.
 """
 
+import asyncio
 from types import MappingProxyType, SimpleNamespace
 
 import pytest
@@ -215,15 +216,15 @@ async def test_fetch_button_follows_the_selection(user: User) -> None:
     _stub_selection(selector, [untitled])
     await selector._on_selection_change(USER_SELECTION)
     assert selector._fetch_button.enabled is False
-    assert selector._clear_button.enabled is False
+    assert selector._clear_button.enabled is True
 
 
 @pytest.mark.usefixtures("fake_agent")
 async def test_fetch_runs_sorts_by_decreasing_id(user: User) -> None:
     await user.open("/runs")
     selector = _selector(user)
-    # AG Grid returns the rows in the order the selection was built, which is
-    # not necessarily run-number order.
+    # ``selected_source_rows`` orders the runs by group, which is not necessarily
+    # run-number order.
     _stub_selection(selector, [_row(33219), _row(33221), _row(33220)])
 
     await selector._on_fetch()
@@ -315,8 +316,8 @@ async def test_fetch_runs_without_a_selection_keeps_the_previous_runs(user: User
     _stub_selection(selector, [_row(33221)])
     await selector._on_fetch()
 
-    # The buttons guard against this, but a Load that drops the selection may
-    # not fire selectionChanged, so an empty fetch must not discard the runs.
+    # The buttons guard against this, but their state can be stale (a Load sends its
+    # reset event asynchronously), so an empty fetch must not discard the runs.
     _stub_selection(selector, [])
     await selector._on_fetch()
 
@@ -350,16 +351,33 @@ async def test_loading_new_runs_disables_the_fetch_button(user: User) -> None:
     assert [row[ID_COLUMN] for row in selector.fetched_runs] == [33221]
 
 
+async def test_a_real_load_disables_the_buttons(user: User, fake_agent) -> None:
+    await user.open("/runs")
+    selector = _selector(user)
+    await _load(selector, fake_agent, [_run(1, "A")])
+    selector._fetch_button.set_enabled(True)
+    selector._clear_button.set_enabled(True)
+
+    # The second Load replaces the inner table, which sends the reset event through
+    # NiceGUI's own callback dispatch. The handler runs as a background task.
+    await _load(selector, fake_agent, [_run(2, "B")])
+    await asyncio.sleep(0.1)
+
+    assert selector._fetch_button.enabled is False
+    assert selector._clear_button.enabled is False
+
+
 async def test_load_shows_one_row_per_title(user: User, fake_agent) -> None:
     await user.open("/runs")
     selector = _selector(user)
 
-    runs = [_run(3, "B"), _run(2, "A"), _run(1, "A")]
+    # The runs of "A" are not contiguous, yet form one group.
+    runs = [_run(3, "A"), _run(2, "B"), _run(1, "A")]
     await _load(selector, fake_agent, runs)
 
     assert _inner_grid(selector).options["rowData"] == [
-        {"Title": "B", "First": 3, "Last": 3, "Size": 1, "_group_index": 0},
-        {"Title": "A", "First": 1, "Last": 2, "Size": 2, "_group_index": 1},
+        {"Title": "A", "First": 1, "Last": 3, "Size": 2, "_group_index": 0},
+        {"Title": "B", "First": 2, "Last": 2, "Size": 1, "_group_index": 1},
     ]
 
 
@@ -400,10 +418,11 @@ async def test_group_without_title_is_not_fetchable(user: User, fake_agent) -> N
     selector = _selector(user)
     await _load(selector, fake_agent, [_run(3, "A"), _run(2, ""), _run(1, "")])
 
-    # Only the untitled group is selected: the buttons stay disabled.
+    # Only the untitled group is selected: it cannot be fetched, but it can be cleared.
     _stub_group_selection(selector, 1)
     await selector._on_selection_change(USER_SELECTION)
     assert selector._fetch_button.enabled is False
+    assert selector._clear_button.enabled is True
 
     # Selected with a titled group, its runs are left out of the fetch.
     _stub_group_selection(selector, 0, 1)
