@@ -274,12 +274,10 @@ class RunsSelector(ui.column):
     async def _on_clear_selection(self, _event: Any = None) -> None:
         """Deselect every highlighted row and disable fetching immediately.
 
-        ``IPTSRunGroupFrozenTable`` replaces its inner table on every Load and offers no
-        public way to deselect, so the grid (``RunGroupFrozenTable._table``, a ``RunTable``)
-        is reached through two private attributes at the time of the click, never earlier.
-        Should pyoncatng grow a public method for this, only this method needs to change.
+        ``IPTSRunGroupFrozenTable.clear_selection()`` acts on the table the latest Load
+        created, so the click needs no knowledge of the table's internals.
         """
-        await self._table._table._table.run_grid_method("deselectAll")
+        await self._table.clear_selection()
         self._update_selection_buttons([])
 
     async def _on_fetch(self, _event: Any = None) -> None:
