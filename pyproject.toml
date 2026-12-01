@@ -84,7 +84,7 @@ platforms = ["linux-64", "osx-arm64"] # add additional platforms as needed
 [tool.pixi.dependencies]
 # Conda package dependencies
 python = ">=3.11"
-pyoncatng = "*"
+pyoncatng = ">=0.3.0"
 nicegui = "*"
 argcomplete = "*"
 # Security-hardening version pins (CVE mitigations)
@@ -111,7 +111,7 @@ versioningit = "*"
 
 [tool.pixi.package.run-dependencies]
 python = ">=3.11"
-pyoncatng = "*"
+pyoncatng = ">=0.3.0"
 nicegui = "*"
 argcomplete = "*"
 

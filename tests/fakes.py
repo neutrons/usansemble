@@ -1,7 +1,7 @@
 """A scriptable fake ONCat agent shared across the test suite.
 
 Borrowed from pyoncatng's test suite: usansemble's widgets consume pyoncatng's
-``OncatLogin``/``IPTSTable``, so the tests script the same ``pyoncat.ONCat``
+``OncatLogin``/``IPTSRunGroupFrozenTable``, so the tests script the same ``pyoncat.ONCat``
 surface (``Facility.list``/``Run.list``/``login``/``logout``) without a live
 session. Injected by patching ``pyoncatng.core.service.build_agent`` (see the
 ``fake_agent`` fixture in ``conftest.py``).

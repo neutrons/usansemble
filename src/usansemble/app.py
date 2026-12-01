@@ -21,9 +21,10 @@ def index() -> None:
         ui.label("usansemble").classes("text-h5")
         ui.markdown(
             "Sign in to ONCat, then enter an IPTS number (e.g. **24703**) and click "
-            "**Load** to fetch its USANS runs. Use the table's selection gestures "
-            "to choose runs, then click **Fetch Runs** to add them to the role "
-            "table below. A new run starts as a sample, or with the role of the "
+            "**Load** to fetch its USANS runs, shown one row per title. Use the "
+            "table's selection gestures to choose titles, then click **Fetch "
+            "Runs** to add every run of those titles to the role table below. A new "
+            "run starts as a sample, or with the role of the "
             "runs already there with the same name: select runs in the role table "
             "and click **Set as Background** or **Set as Empty Cell** to reassign "
             "them, or **Set as Sample** to reassign them back. Each of these "

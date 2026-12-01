@@ -19,25 +19,29 @@ equivalent entry points. Useful flags:
 ## The RunsSelector widget
 
 The landing page mounts a `RunsSelector`, a composite widget that packages
-pyoncatng's `OncatLogin` and `IPTSTable`:
+pyoncatng's `OncatLogin` and `IPTSRunGroupFrozenTable`:
 
 1. Click **Connect** and approve the ONCat sign-in in your browser.
 2. Type an IPTS number (e.g. `24703`) and click **Load** to fetch that
-   experiment's USANS runs.
-3. Select runs in the table: click selects one run, Ctrl/Cmd+click toggles a run,
-   Shift+click selects a range, and double-click selects every run with the same
-   title. Ctrl/Cmd+double-click adds that title group to the selection.
-   Runs without a title are greyed out and cannot be selected or fetched.
-4. Click **Clear Selection** to deselect all highlighted runs and start over.
-   Like **Fetch Runs**, this button is enabled only while the table has a
-   selection. Clearing the selection disables both buttons again.
-5. Click **Fetch Runs** to capture the highlighted runs. The button stays
-   disabled until the table has a selection, and the captured runs are ordered
-   by decreasing run number, as the table lists them, regardless of the order
-   they were selected in.
+   experiment's USANS runs. The table shows one row per title, since the runs
+   of one measurement share a title, with the columns Title, First (the lowest
+   run number), Last (the highest run number) and Size (the number of runs).
+3. Select titles in the table: click selects one title, Ctrl/Cmd+click toggles
+   a title, and Shift+click selects a range. A selection always takes every run
+   of a title. Runs without a title, or with a blank one, appear in rows with an
+   empty Title, whose runs cannot be fetched.
+4. Click **Clear Selection** to deselect all highlighted titles and start over.
+   This button is enabled only while the table has a selection, even if the
+   selection holds only the row with an empty Title, which **Fetch Runs** cannot
+   take. Clearing the selection disables both buttons again.
+5. Click **Fetch Runs** to capture every run of the highlighted titles. The
+   button stays disabled until the table has a selection of runs with a title,
+   and the captured runs are ordered by decreasing run number, regardless of
+   the order the titles were selected in.
    Loading another IPTS clears the selection and disables the button again;
    the runs fetched before it are kept. Each click replaces the previous
-   capture, so the widget holds exactly the runs highlighted at the last click.
+   capture, so the widget holds exactly the runs of the titles highlighted at the last
+   click.
    The role table below adds each capture to the runs it already holds; see
    the next section.
 
