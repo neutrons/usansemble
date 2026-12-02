@@ -89,7 +89,7 @@ def _stub_group_selection(selector: RunsSelector, *group_indexes: int) -> None:
 
 async def _load(selector: RunsSelector, fake_agent, runs: list) -> None:
     fake_agent.run_result = runs
-    selector.table._input.value = "38077"
+    selector.table._ipts_input.value = "38077"
     await selector.table._on_load()
 
 
@@ -134,7 +134,7 @@ async def test_runs_selector_load_populates_table(user: User, fake_agent) -> Non
     selector = _selector(user)
     table = selector.table
     fake_agent.run_result = [SAMPLE_RUN]
-    table._input.value = "38077"
+    table._ipts_input.value = "38077"
 
     await table._on_load()
 
