@@ -131,7 +131,14 @@ async def test_runs_selector_load_populates_table(user: User, fake_agent) -> Non
     assert fake_agent.run_kwargs["instrument"] == "USANS"
     # The inner grid carries one row for the run's title group.
     assert _inner_grid(selector).options["rowData"] == [
-        {"Title": "Align:0 stop rheometer", "First": 33221, "Last": 33221, "Size": 1, "_group_index": 0}
+        {
+            "Title": "Align:0 stop rheometer",
+            "First": "33221",
+            "Last": "33221",
+            "Size": "1",
+            "_group_index": 0,
+            "_errors": [],
+        }
     ]
 
 
@@ -376,8 +383,8 @@ async def test_load_shows_one_row_per_title(user: User, fake_agent) -> None:
     await _load(selector, fake_agent, runs)
 
     assert _inner_grid(selector).options["rowData"] == [
-        {"Title": "A", "First": 1, "Last": 3, "Size": 2, "_group_index": 0},
-        {"Title": "B", "First": 2, "Last": 2, "Size": 1, "_group_index": 1},
+        {"Title": "A", "First": "1", "Last": "3", "Size": "2", "_group_index": 0, "_errors": []},
+        {"Title": "B", "First": "2", "Last": "2", "Size": "1", "_group_index": 1, "_errors": []},
     ]
 
 
