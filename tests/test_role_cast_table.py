@@ -38,6 +38,7 @@ def _row(run_id: int) -> dict:
     return {
         "ID": run_id,
         "Title": f"title {run_id}",
+        "FirstRun": str(run_id),
         "Start Time": "2020-11-23T20:31:23.874765-05:00",
         "Total Counts": 261607,
     }

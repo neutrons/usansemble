@@ -5,6 +5,7 @@ rows have the shape ``RunsSelector`` hands to ``on_runs_fetched`` callbacks.
 """
 
 import pytest
+from pyoncatng import by_pv
 
 from usansemble import role_cast
 from usansemble.enums import MeasurementType
@@ -12,18 +13,19 @@ from usansemble.role_cast import RoleCast, RunAssignment
 from usansemble.widgets import runs_selector
 
 
-def _row(run_id, title: str = "Align:500 10min cure with SI") -> dict:
-    """A fetched row as ``RunsSelector`` emits it."""
+def _row(run_id, title: str = "Align:500 10min cure with SI", first_run=None) -> dict:
+    """A fetched row as ``RunsSelector`` emits it. The first run defaults to the run itself."""
     return {
         "ID": run_id,
         "Title": title,
+        "FirstRun": str(run_id if first_run is None else first_run),
         "Start Time": "2020-11-23T20:31:23.874765-05:00",
         "Total Counts": 261607,
     }
 
 
 def _cast(*run_ids: int) -> RoleCast:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(run_id, title=f"title {run_id}") for run_id in run_ids])
     return cast
 
@@ -38,19 +40,20 @@ def test_columns_agree_with_runs_selector() -> None:
 
 
 def test_new_cast_is_empty() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     assert cast.assignments == []
     assert cast.as_rows() == []
 
 
 def test_add_runs_seeds_samples_from_titles() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(33221, title="Align:0 stop rheometer")])
 
     assert cast.assignments == [
         RunAssignment(
             run_number=33221,
             name="Align:0 stop rheometer",
+            group="Align:0 stop rheometer",
             role=MeasurementType.SAMPLE,
             thickness=None,
             transmission=None,
@@ -58,11 +61,56 @@ def test_add_runs_seeds_samples_from_titles() -> None:
     ]
 
 
-@pytest.mark.parametrize("row", [{"ID": 1}, {"ID": 2, "Title": None}, {"ID": 3, "Title": ""}, {"ID": 4, "Title": " "}])
-def test_add_runs_without_a_title_raises(row: dict) -> None:
-    cast = RoleCast()
-    with pytest.raises((KeyError, ValueError)):
-        cast.add_runs([row])
+@pytest.mark.parametrize("title", [None, "", " "])
+def test_add_runs_without_a_title_get_an_empty_name(title) -> None:
+    cast = RoleCast(by_pv("FirstRun"))
+    row = _row(2, title=title)
+    missing = {key: value for key, value in _row(3).items() if key != "Title"}
+    cast.add_runs([row, missing])
+
+    assert [(a.run_number, a.name) for a in cast.assignments] == [(3, ""), (2, "")]
+
+
+def test_runs_follow_their_group_not_their_title() -> None:
+    cast = RoleCast(by_pv("FirstRun"))
+    # Runs 1 and 2 belong to the sequence of run 1, whatever their titles; run 3 starts another
+    # sequence under the title of run 1.
+    cast.add_runs([_row(1, "a", first_run=1), _row(2, "b", first_run=1), _row(3, "a", first_run=3)])
+
+    cast.assign([1], MeasurementType.BACKGROUND)
+
+    assert _roles(cast) == {
+        3: MeasurementType.SAMPLE,
+        2: MeasurementType.BACKGROUND,
+        1: MeasurementType.BACKGROUND,
+    }
+
+
+def test_a_new_run_takes_the_role_of_its_group() -> None:
+    cast = RoleCast(by_pv("FirstRun"))
+    cast.add_runs([_row(1, "a", first_run=1)])
+    cast.assign([1], MeasurementType.EMPTY_CELL)
+
+    cast.add_runs([_row(2, "other title", first_run=1), _row(3, "a", first_run=3)])
+
+    assert _roles(cast) == {
+        3: MeasurementType.SAMPLE,
+        2: MeasurementType.EMPTY_CELL,
+        1: MeasurementType.EMPTY_CELL,
+    }
+
+
+def test_runs_outside_a_sequence_form_groups_like_any_other() -> None:
+    cast = RoleCast(by_pv("FirstRun"))
+    cast.add_runs([_row(1, first_run=-1), _row(2, first_run=-1), _row(3, first_run=3)])
+
+    cast.assign([2], MeasurementType.BACKGROUND)
+
+    assert _roles(cast) == {
+        3: MeasurementType.SAMPLE,
+        2: MeasurementType.BACKGROUND,
+        1: MeasurementType.BACKGROUND,
+    }
 
 
 def test_add_runs_orders_by_decreasing_run_number() -> None:
@@ -74,7 +122,7 @@ def test_add_runs_orders_by_decreasing_run_number() -> None:
 
 
 def test_add_runs_orders_numerically() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row("9"), _row("10")])
     assert [assignment.run_number for assignment in cast.assignments] == [10, 9]
 
@@ -142,21 +190,21 @@ def test_add_runs_again_keeps_every_run_and_its_role() -> None:
 
 
 def test_add_runs_returns_the_added_runs() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     assert cast.add_runs([_row(1), _row(3), _row(2)]) == [3, 2, 1]
     assert cast.add_runs([_row(2), _row(3)]) == []
     assert cast.add_runs([]) == []
 
 
 def test_add_runs_again_keeps_the_existing_name() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(1, title="first")])
     cast.add_runs([_row(1, title="retitled")])
     assert cast.assignments[0].name == "first"
 
 
 def test_run_numbers_given_as_strings_match_integers() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row("33221")])
     cast.assign(["33221"], MeasurementType.BACKGROUND)
     cast.add_runs([_row(33221)])
@@ -179,7 +227,7 @@ def test_as_rows_are_copies() -> None:
 
 def _measurement_cast() -> RoleCast:
     """Two measurements of three runs each, plus a run with its own name."""
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs(
         [_row(n, title="cure") for n in (10, 11, 12)]
         + [_row(n, title="empty") for n in (20, 21, 22)]
@@ -224,7 +272,7 @@ def test_assign_returns_the_measurement_to_sample() -> None:
 
 
 def test_assign_compares_names_exactly() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(1, title="cure"), _row(2, title="Cure"), _row(3, title="cure ")])
 
     assert cast.assign([1], MeasurementType.BACKGROUND) == [1]
@@ -247,7 +295,7 @@ def test_assign_nothing_changes_nothing() -> None:
 
 def test_new_run_takes_the_role_of_its_name_group() -> None:
     # 33219 is fetched later but belongs to the measurement already assigned.
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(n, title="cure") for n in (33215, 33216)] + [_row(33221, title="align")])
     cast.assign([33215], MeasurementType.BACKGROUND)
 
@@ -262,7 +310,7 @@ def test_new_run_takes_the_role_of_its_name_group() -> None:
 
 
 def test_new_run_takes_the_role_of_its_name_group_outside_the_fetch() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(1, title="cure")])
     cast.assign([1], MeasurementType.BACKGROUND)
 
@@ -273,7 +321,7 @@ def test_new_run_takes_the_role_of_its_name_group_outside_the_fetch() -> None:
 
 
 def test_new_run_without_a_name_group_starts_as_a_sample() -> None:
-    cast = RoleCast()
+    cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(1, title="cure")])
     cast.assign([1], MeasurementType.BACKGROUND)
 

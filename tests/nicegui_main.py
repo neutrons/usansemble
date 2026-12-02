@@ -8,6 +8,7 @@ opening the page.
 """
 
 from nicegui import ui
+from pyoncatng import by_pv
 
 from usansemble.widgets.role_cast_table import RoleCastTable
 from usansemble.widgets.runs_selector import RunsSelector
@@ -23,7 +24,7 @@ def runs_page() -> None:
 @ui.page("/roles")
 def roles_page() -> None:
     # The role table needs no ONCat agent; tests feed it rows through add_runs.
-    RoleCastTable()
+    RoleCastTable(by_pv("Title"))
 
 
 if __name__ in {"__main__", "__mp_main__"}:

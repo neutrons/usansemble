@@ -33,5 +33,5 @@ def index() -> None:
             "Exporting a `usansred` configuration will come next."
         )
         selector = RunsSelector(facility="SNS", instrument="USANS")
-        role_table = RoleCastTable()
+        role_table = RoleCastTable(selector.table.grouping_function)
         selector.on_runs_fetched(role_table.add_runs)
