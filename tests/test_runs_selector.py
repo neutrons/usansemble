@@ -19,18 +19,22 @@ from usansemble.widgets.runs_selector import (
     CLEAR_BUTTON_LABEL,
     FETCH_BUTTON_LABEL,
     FETCHED_MESSAGE,
+    FIRST_RUN_COLUMN,
     ID_COLUMN,
     NO_SELECTION_MESSAGE,
     PROCESSING_VARIABLES,
     SELECTION_HELP,
+    SUMMARY_COLUMNS,
     TITLE_COLUMN,
     RunsSelector,
 )
 
 # A sample run as returned by ONCat with a flat, dot-path projection. USANS runs
 # expose metadata under datafiles.raw.metadata.entry.*.
+FIRST_RUN_PATH = "datafiles.raw.statistics.entry.daslogs.bl1a:cs:scan:usans:firstrun.last_value"
 SAMPLE_RUN = {
     "id": 33221,
+    FIRST_RUN_PATH: 33221,
     "datafiles.raw.metadata.entry.title": "Align:0 stop rheometer",
     "datafiles.raw.metadata.entry.start_time": "2020-11-24T06:33:53.879457667-05:00",
     "datafiles.raw.metadata.entry.total_counts": 258881,
@@ -50,6 +54,7 @@ def _row(run_id: int, title: str = "Align:500 10min cure with SI") -> dict:
     return {
         "ID": run_id,
         "Title": title,
+        "FirstRun": run_id,
         "Start Time": "2020-11-23T20:31:23.874765-05:00",
         "Total Counts": 261607,
     }
@@ -84,13 +89,20 @@ def _stub_group_selection(selector: RunsSelector, *group_indexes: int) -> None:
 
 async def _load(selector: RunsSelector, fake_agent, runs: list) -> None:
     fake_agent.run_result = runs
-    selector.table._input.value = "24703"
+    selector.table._input.value = "38077"
     await selector.table._on_load()
 
 
-def _run(run_id: int, title: str) -> dict:
-    """A run as returned by ONCat, for the given run number and title."""
-    return {**SAMPLE_RUN, "id": run_id, "datafiles.raw.metadata.entry.title": title}
+def _run(run_id: int, title: str, first_run: int | None = None) -> dict:
+    """A run as returned by ONCat, for the given run number, title and first run of its sequence.
+
+    The first run defaults to the run itself, so that a run is its own sequence. ``None`` stands
+    for a run whose ONCat record has no value.
+    """
+    run = {**SAMPLE_RUN, "id": run_id, "datafiles.raw.metadata.entry.title": title, FIRST_RUN_PATH: run_id}
+    if first_run is not None:
+        run[FIRST_RUN_PATH] = first_run
+    return run
 
 
 async def test_runs_selector_renders(user: User, fake_agent) -> None:
@@ -113,7 +125,8 @@ async def test_runs_selector_exposes_login_and_table(user: User, fake_agent) -> 
     assert selector.agent is selector.login.agent
     assert selector.table._agent is fake_agent
     assert selector.table._processing_variables == list(PROCESSING_VARIABLES)
-    assert selector.table.group_column == TITLE_COLUMN
+    assert selector.table.group_column == FIRST_RUN_COLUMN == "FirstRun"
+    assert selector.table.summary_columns == SUMMARY_COLUMNS
 
 
 async def test_runs_selector_load_populates_table(user: User, fake_agent) -> None:
@@ -121,19 +134,19 @@ async def test_runs_selector_load_populates_table(user: User, fake_agent) -> Non
     selector = _selector(user)
     table = selector.table
     fake_agent.run_result = [SAMPLE_RUN]
-    table._input.value = "24703"
+    table._input.value = "38077"
 
     await table._on_load()
 
     # The IPTS number was normalized and the fixed facility/instrument were sent.
-    assert fake_agent.run_kwargs["experiment"] == "IPTS-24703"
+    assert fake_agent.run_kwargs["experiment"] == "IPTS-38077"
     assert fake_agent.run_kwargs["facility"] == "SNS"
     assert fake_agent.run_kwargs["instrument"] == "USANS"
     # The inner grid carries one row for the run's title group.
     assert _inner_grid(selector).options["rowData"] == [
         {
+            "FirstRun": "33221",
             "Title": "Align:0 stop rheometer",
-            "First": "33221",
             "Last": "33221",
             "Size": "1",
             "_group_index": 0,
@@ -218,11 +231,12 @@ async def test_fetch_button_follows_the_selection(user: User) -> None:
     assert selector._fetch_button.enabled is False
     assert selector._clear_button.enabled is False
 
+    # A run without a title is fetched like any other.
     untitled = _row(33222)
     untitled[TITLE_COLUMN] = " "
     _stub_selection(selector, [untitled])
     await selector._on_selection_change(USER_SELECTION)
-    assert selector._fetch_button.enabled is False
+    assert selector._fetch_button.enabled is True
     assert selector._clear_button.enabled is True
 
 
@@ -240,7 +254,7 @@ async def test_fetch_runs_sorts_by_decreasing_id(user: User) -> None:
 
 
 @pytest.mark.usefixtures("fake_agent")
-async def test_fetch_runs_ignores_rows_without_titles(user: User) -> None:
+async def test_fetch_runs_takes_rows_without_titles(user: User) -> None:
     await user.open("/runs")
     selector = _selector(user)
     untitled = _row(33222)
@@ -251,7 +265,7 @@ async def test_fetch_runs_ignores_rows_without_titles(user: User) -> None:
 
     await selector._on_fetch()
 
-    assert [row[ID_COLUMN] for row in selector.fetched_runs] == [33221]
+    assert [row[ID_COLUMN] for row in selector.fetched_runs] == [33222, 33221, 33220]
 
 
 @pytest.mark.usefixtures("fake_agent")
@@ -374,17 +388,36 @@ async def test_a_real_load_disables_the_buttons(user: User, fake_agent) -> None:
     assert selector._clear_button.enabled is False
 
 
-async def test_load_shows_one_row_per_title(user: User, fake_agent) -> None:
+async def test_load_shows_one_row_per_sequence(user: User, fake_agent) -> None:
     await user.open("/runs")
     selector = _selector(user)
 
-    # The runs of "A" are not contiguous, yet form one group.
-    runs = [_run(3, "A"), _run(2, "B"), _run(1, "A")]
+    # The runs of the sequence that starts at run 1 are not contiguous, yet form one group, and
+    # the title shown is that of its earliest run.
+    runs = [_run(3, "A later", first_run=1), _run(2, "B"), _run(1, "A first", first_run=1)]
     await _load(selector, fake_agent, runs)
 
     assert _inner_grid(selector).options["rowData"] == [
-        {"Title": "A", "First": "1", "Last": "3", "Size": "2", "_group_index": 0, "_errors": []},
-        {"Title": "B", "First": "2", "Last": "2", "Size": "1", "_group_index": 1, "_errors": []},
+        {"FirstRun": "1", "Title": "A first", "Last": "3", "Size": "2", "_group_index": 0, "_errors": []},
+        {"FirstRun": "2", "Title": "B", "Last": "2", "Size": "1", "_group_index": 1, "_errors": []},
+    ]
+
+
+async def test_load_groups_runs_like_ipts_38077(user: User, fake_agent) -> None:
+    await user.open("/runs")
+    selector = _selector(user)
+
+    # Two runs outside a sequence (-1), a sequence of five starting at 50387, then two more
+    # runs outside a sequence, as in the recorded runs of IPTS-38077.
+    runs = [_run(n, "outside", first_run=-1) for n in (50385, 50386)]
+    runs += [_run(n, f"scan {n}", first_run=50387) for n in range(50387, 50392)]
+    runs += [_run(n, "outside", first_run=-1) for n in (50392, 50393)]
+    await _load(selector, fake_agent, runs)
+
+    rows = _inner_grid(selector).options["rowData"]
+    assert [(row["FirstRun"], row["Title"], row["Last"], row["Size"]) for row in rows] == [
+        ("-1", "outside", "50393", "4"),
+        ("50387", "scan 50387", "50391", "5"),
     ]
 
 
@@ -393,7 +426,7 @@ async def test_fetch_takes_every_run_of_the_selected_groups(user: User, fake_age
     selector = _selector(user)
     seen: list[list[dict]] = []
     selector.on_runs_fetched(seen.append)
-    await _load(selector, fake_agent, [_run(3, "B"), _run(1, "A"), _run(2, "A")])
+    await _load(selector, fake_agent, [_run(3, "B"), _run(1, "A", first_run=1), _run(2, "A", first_run=1)])
     _stub_group_selection(selector, 1)
 
     await selector._on_fetch()
@@ -420,21 +453,22 @@ async def test_fetch_converts_frozen_rows_to_plain_values(user: User) -> None:
     assert selector.fetched_runs[0]["Total Counts"] == [1, 2, {"a": [3]}]
 
 
-async def test_group_without_title_is_not_fetchable(user: User, fake_agent) -> None:
+async def test_groups_outside_a_sequence_are_fetchable(user: User, fake_agent) -> None:
     await user.open("/runs")
     selector = _selector(user)
-    await _load(selector, fake_agent, [_run(3, "A"), _run(2, ""), _run(1, "")])
+    # No value in ONCat, 0 and -1 give the groups "", "0" and "-1", beside a real sequence.
+    runs = [_run(4, "A", first_run=4), _run(3, "", first_run=-1), _run(2, "", first_run=0), _run(1, "")]
+    runs[3].pop(FIRST_RUN_PATH)
+    await _load(selector, fake_agent, runs)
+    rows = _inner_grid(selector).options["rowData"]
+    assert [row["FirstRun"] for row in rows] == ["4", "-1", "0", ""]
 
-    # Only the untitled group is selected: it cannot be fetched, but it can be cleared.
-    _stub_group_selection(selector, 1)
+    # Selected alone, any of these groups can be fetched, and its runs are taken.
+    _stub_group_selection(selector, 1, 2, 3)
     await selector._on_selection_change(USER_SELECTION)
-    assert selector._fetch_button.enabled is False
-    assert selector._clear_button.enabled is True
-
-    # Selected with a titled group, its runs are left out of the fetch.
-    _stub_group_selection(selector, 0, 1)
+    assert selector._fetch_button.enabled is True
     await selector._on_fetch()
-    assert [row[ID_COLUMN] for row in selector.fetched_runs] == [3]
+    assert [row[ID_COLUMN] for row in selector.fetched_runs] == [3, 2, 1]
 
 
 async def test_clear_selection_reaches_the_table_replaced_by_a_load(user: User, fake_agent, monkeypatch) -> None:
