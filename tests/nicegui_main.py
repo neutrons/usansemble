@@ -23,8 +23,9 @@ def runs_page() -> None:
 
 @ui.page("/roles")
 def roles_page() -> None:
-    # The role table needs no ONCat agent; tests feed it rows through add_runs.
-    RoleCastTable(by_pv("Title"))
+    # The role table needs no ONCat agent; tests feed it rows through add_runs. It groups runs
+    # by the FirstRun column, as the application does.
+    RoleCastTable(by_pv("FirstRun"))
 
 
 @ui.page("/sequences")
