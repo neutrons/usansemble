@@ -22,26 +22,30 @@ The landing page mounts a `RunsSelector`, a composite widget that packages
 pyoncatng's `OncatLogin` and `IPTSRunGroupFrozenTable`:
 
 1. Click **Connect** and approve the ONCat sign-in in your browser.
-2. Type an IPTS number (e.g. `24703`) and click **Load** to fetch that
-   experiment's USANS runs. The table shows one row per title, since the runs
-   of one measurement share a title, with the columns Title, First (the lowest
-   run number), Last (the highest run number) and Size (the number of runs).
-3. Select titles in the table: click selects one title, Ctrl/Cmd+click toggles
-   a title, and Shift+click selects a range. A selection always takes every run
-   of a title. Runs without a title, or with a blank one, appear in rows with an
-   empty Title, whose runs cannot be fetched.
-4. Click **Clear Selection** to deselect all highlighted titles and start over.
-   This button is enabled only while the table has a selection, even if the
-   selection holds only the row with an empty Title, which **Fetch Runs** cannot
-   take. Clearing the selection disables both buttons again.
-5. Click **Fetch Runs** to capture every run of the highlighted titles. The
-   button stays disabled until the table has a selection of runs with a title,
-   and the captured runs are ordered by decreasing run number, regardless of
-   the order the titles were selected in.
+2. Type an IPTS number (e.g. `38077`) and click **Load** to fetch that
+   experiment's USANS runs. The table shows one row per sequence. The runs of
+   one sequence share the value of the process variable
+   `BL1A:CS:Scan:USANS:FirstRun`, the number of the first run of the sequence,
+   and ONCat's last value of it is used. The columns are FirstRun, Title (the
+   title of the earliest run of the sequence), Last (the highest run number) and
+   Size (the number of runs).
+3. Select sequences in the table: click selects one sequence, Ctrl/Cmd+click
+   toggles a sequence, and Shift+click selects a range. A selection always
+   takes every run of a sequence. Runs outside any sequence have a FirstRun of
+   `-1` or `0`, and runs without a value in ONCat have an empty one. Each of
+   these values is a group like any other, with its own row.
+4. Click **Clear Selection** to deselect all highlighted sequences and start
+   over. This button is enabled only while the table has a selection. Clearing
+   the selection disables both buttons again.
+5. Click **Fetch Runs** to capture every run of the highlighted sequences,
+   including the runs of the groups outside a sequence. The button stays
+   disabled until the table has a selection, and the captured runs are ordered
+   by decreasing run number, regardless of the order the sequences were
+   selected in.
    Loading another IPTS clears the selection and disables the button again;
    the runs fetched before it are kept. Each click replaces the previous
-   capture, so the widget holds exactly the runs of the titles highlighted at the last
-   click.
+   capture, so the widget holds exactly the runs of the sequences highlighted at
+   the last click.
    The role table below adds each capture to the runs it already holds; see
    the next section.
 
@@ -49,23 +53,28 @@ pyoncatng's `OncatLogin` and `IPTSRunGroupFrozenTable`:
 
 Below the `RunsSelector`, the landing page mounts a `RoleCastTable`, where each
 fetched run is assigned the role it plays in the reduction: sample, background
-or empty cell. The table lists each run's ID, Name (its title), Role, Thickness
-and Transmission, by decreasing run number. Thickness and Transmission are
-empty for now.
+or empty cell. The table lists each run's ID, Name (its title, which is empty
+for a run without one), Group (its FirstRun value, empty for a run without
+one), Role, Thickness and Transmission, by decreasing run number. Runs with
+the same Group share one role. Thickness and Transmission are empty for now.
 
 1. Click **Fetch Runs** in the `RunsSelector` to add the highlighted runs to the
    role table. Each fetch adds runs; runs already in the table stay, with their
-   role. A new run starts as a sample, unless runs with the same Name are
-   already in the table, in which case it takes their role.
+   role. A new run starts as a sample, unless runs of the same group, that is
+   the same row of the `RunsSelector` table, are already in the table, in which
+   case it takes their role.
 2. Select runs in the role table: click selects one run, Ctrl/Cmd+click toggles
    a run, and Shift+click selects a range.
 3. Click **Set as Background**, **Set as Empty Cell** or **Set as Sample** to
-   assign that role. The runs of one measurement share a Name, so a button
-   assigns the role to every run with the same Name as a selected run. Runs
-   with the same Name therefore always have the same role. Names are compared
-   exactly, including case and spaces.
+   assign that role. The runs of one sequence belong to one group, so a button
+   assigns the role to every run of the group of a selected run. Runs of the
+   same group therefore always have the same role, whatever their Names. The
+   group of a run is its FirstRun value, compared exactly. Runs outside any
+   sequence are grouped by their value too: all runs with a FirstRun of `-1`
+   share one role, as do all runs with `0` and all runs without a value, across
+   every IPTS fetched into the table.
 4. Click **Remove Runs** to take the selected runs out of the table. Only the
-   selected runs are removed; other runs with the same Name stay, with their
+   selected runs are removed; other runs of the same group stay, with their
    role.
 
 The four buttons are enabled only while the role table has a selection. After

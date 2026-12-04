@@ -8,6 +8,7 @@ opening the page.
 """
 
 from nicegui import ui
+from pyoncatng import by_pv
 
 from usansemble.widgets.role_cast_table import RoleCastTable
 from usansemble.widgets.runs_selector import RunsSelector
@@ -22,8 +23,17 @@ def runs_page() -> None:
 
 @ui.page("/roles")
 def roles_page() -> None:
-    # The role table needs no ONCat agent; tests feed it rows through add_runs.
-    RoleCastTable()
+    # The role table needs no ONCat agent; tests feed it rows through add_runs. It groups runs
+    # by the FirstRun column, as the application does.
+    RoleCastTable(by_pv("FirstRun"))
+
+
+@ui.page("/sequences")
+def sequences_page() -> None:
+    # The wiring of the landing page: the role table groups runs as the selector's table does.
+    selector = RunsSelector(client_id="0123456489", facility="SNS", instrument="USANS")
+    role_table = RoleCastTable(selector.table.grouping_function)
+    selector.on_runs_fetched(role_table.add_runs)
 
 
 if __name__ in {"__main__", "__mp_main__"}:

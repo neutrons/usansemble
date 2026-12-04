@@ -38,6 +38,7 @@ def _row(run_id: int) -> dict:
     return {
         "ID": run_id,
         "Title": f"title {run_id}",
+        "FirstRun": run_id,
         "Start Time": "2020-11-23T20:31:23.874765-05:00",
         "Total Counts": 261607,
     }
@@ -119,8 +120,24 @@ async def test_add_runs_shows_every_run_as_a_sample(user: User) -> None:
     widget.add_runs([_row(1), _row(2)])
 
     assert widget.table.options["rowData"] == [
-        {"ID": 2, "Name": "title 2", "Role": "sample", "Thickness": None, "Transmission": None, "_role": "sample"},
-        {"ID": 1, "Name": "title 1", "Role": "sample", "Thickness": None, "Transmission": None, "_role": "sample"},
+        {
+            "ID": 2,
+            "Name": "title 2",
+            "Group": 2,
+            "Role": "sample",
+            "Thickness": None,
+            "Transmission": None,
+            "_role": "sample",
+        },
+        {
+            "ID": 1,
+            "Name": "title 1",
+            "Group": 1,
+            "Role": "sample",
+            "Thickness": None,
+            "Transmission": None,
+            "_role": "sample",
+        },
     ]
 
 
@@ -151,9 +168,12 @@ async def test_role_button_assigns_the_selection(user: User, role: MeasurementTy
     assert _buttons_enabled(widget) == [False] * 4
 
 
-def _measurement_row(run_id: int, title: str) -> dict:
+def _measurement_row(run_id: int, title: str, first_run: int | None = None) -> dict:
+    """A fetched row with the given title, in the sequence that starts at ``first_run`` (itself by default)."""
     row = _row(run_id)
     row["Title"] = title
+    if first_run is not None:
+        row["FirstRun"] = first_run
     return row
 
 
@@ -165,27 +185,27 @@ def _measurement_row(run_id: int, title: str) -> dict:
         (MeasurementType.SAMPLE, "sample"),
     ],
 )
-async def test_role_button_assigns_every_run_with_the_selected_name(
+async def test_role_button_assigns_every_run_of_the_selected_group(
     user: User, role: MeasurementType, label: str
 ) -> None:
     await user.open("/roles")
     widget = _widget(user)
-    # The runs from the manual test: one alignment run and a six-run measurement.
-    cure = "Align:500 10min cure with SI"
+    # Runs as recorded in IPTS-38077: a run outside any sequence and a sequence of five runs.
     widget.add_runs(
-        [_measurement_row(33221, "Align:0 stop rheometer")] + [_measurement_row(n, cure) for n in range(33215, 33221)]
+        [_measurement_row(50386, "outside", first_run=-1)]
+        + [_measurement_row(n, f"scan {n}", first_run=50387) for n in range(50387, 50392)]
     )
     # Start from a role other than the one assigned, so SAMPLE is tested too.
     other = MeasurementType.BACKGROUND if role is MeasurementType.SAMPLE else MeasurementType.SAMPLE
-    widget.cast.assign(range(33215, 33222), other)
-    _stub_selection(widget, [{"ID": 33220, "Name": cure}])
+    widget.cast.assign([50386, 50387], other)
+    _stub_selection(widget, [{"ID": 50390, "Name": "scan 50390"}])
 
     await widget._on_assign(role)
 
     roles = _grid_roles(widget)
-    assert roles[33221] == (ROLE_LABELS[other], other.value)
-    assert {roles[n] for n in range(33215, 33221)} == {(label, role.value)}
-    await user.should_see(ASSIGNED_MESSAGE.format(n=6, role=label))
+    assert roles[50386] == (ROLE_LABELS[other], other.value)
+    assert {roles[n] for n in range(50387, 50392)} == {(label, role.value)}
+    await user.should_see(ASSIGNED_MESSAGE.format(n=5, role=label))
 
 
 async def test_role_button_click_is_wired(user: User) -> None:
@@ -294,16 +314,16 @@ async def test_assignments_are_copies(user: User) -> None:
 async def test_remove_button_removes_only_the_selected_runs(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
-    cure = "Align:500 10min cure with SI"
-    widget.add_runs([_measurement_row(n, cure) for n in range(33215, 33221)])
-    widget.cast.assign([33215], MeasurementType.BACKGROUND)
-    _stub_selection(widget, [{"ID": 33220, "Name": cure}, {"ID": 33217, "Name": cure}])
+    # The sequence of five runs recorded in IPTS-38077.
+    widget.add_runs([_measurement_row(n, f"scan {n}", first_run=50387) for n in range(50387, 50392)])
+    widget.cast.assign([50387], MeasurementType.BACKGROUND)
+    _stub_selection(widget, [{"ID": 50391, "Name": "scan 50391"}, {"ID": 50389, "Name": "scan 50389"}])
     await widget._on_selection_change()
 
     await widget._on_remove()
 
-    # The rest of the name group stays, with its role.
-    assert _grid_roles(widget) == {n: ("background", "background") for n in (33219, 33218, 33216, 33215)}
+    # The rest of the group stays, with its role.
+    assert _grid_roles(widget) == {n: ("background", "background") for n in (50390, 50388, 50387)}
     await user.should_see(REMOVED_MESSAGE.format(n=2))
     assert _buttons_enabled(widget) == [False] * 4
 
@@ -436,7 +456,7 @@ async def test_name_column_takes_most_of_the_width(user: User) -> None:
     # NiceGUI's fit-to-width strategy overrides flex, so it must be gone.
     assert "autoSizeStrategy" not in options
     flex = {column["field"]: column["flex"] for column in options["columnDefs"]}
-    assert flex == {"ID": 1, "Name": 3, "Role": 1, "Thickness": 1, "Transmission": 1}
+    assert flex == {"ID": 1, "Name": 3, "Group": 1, "Role": 1, "Thickness": 1, "Transmission": 1}
     name = next(column for column in options["columnDefs"] if column["field"] == "Name")
     assert name["tooltipField"] == "Name"
 

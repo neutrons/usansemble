@@ -20,18 +20,18 @@ def index() -> None:
     with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1000px"):
         ui.label("usansemble").classes("text-h5")
         ui.markdown(
-            "Sign in to ONCat, then enter an IPTS number (e.g. **24703**) and click "
-            "**Load** to fetch its USANS runs, shown one row per title. Use the "
-            "table's selection gestures to choose titles, then click **Fetch "
-            "Runs** to add every run of those titles to the role table below. A new "
+            "Sign in to ONCat, then enter an IPTS number (e.g. **38077**) and click "
+            "**Load** to fetch its USANS runs, shown one row per sequence. Use the "
+            "table's selection gestures to choose sequences, then click **Fetch "
+            "Runs** to add every run of those sequences to the role table below. A new "
             "run starts as a sample, or with the role of the "
-            "runs already there with the same name: select runs in the role table "
+            "runs already there from the same sequence: select runs in the role table "
             "and click **Set as Background** or **Set as Empty Cell** to reassign "
             "them, or **Set as Sample** to reassign them back. Each of these "
-            "buttons reassigns every run with the same name as a selected run. "
+            "buttons reassigns every run of the sequence of a selected run. "
             "**Remove Runs** removes only the selected runs. "
             "Exporting a `usansred` configuration will come next."
         )
         selector = RunsSelector(facility="SNS", instrument="USANS")
-        role_table = RoleCastTable()
+        role_table = RoleCastTable(selector.table.grouping_function)
         selector.on_runs_fetched(role_table.add_runs)

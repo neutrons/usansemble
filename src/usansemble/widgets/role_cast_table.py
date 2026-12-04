@@ -3,10 +3,10 @@
 ``RoleCastTable`` collects the runs captured by **Fetch Runs** in a pyoncatng
 :class:`~pyoncatng.widgets.runtable.RunTable`. Each fetch adds its runs to the
 table; runs already there are kept. A new run starts as a sample, or with the
-role of the runs sharing its name. The user selects any subset of rows and
+role of the runs of its group. The user selects any subset of rows and
 clicks **Set as Sample**, **Set as Background** or **Set as Empty Cell** to
-reassign them. A role button reassigns every run sharing a name with a selected
-run, since the runs of one USANS measurement share a name. **Remove Runs**
+reassign them. A role button reassigns every run of the group of a selected
+run, since the runs of one USANS measurement share a group. **Remove Runs**
 removes only the selected runs. The buttons are enabled only while the table
 holds a selection.
 
@@ -27,7 +27,7 @@ buttons are disabled again. Runs are listed by decreasing run number, as
 import asyncio
 import functools
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from typing import Any
 
 from nicegui import ui
@@ -35,6 +35,7 @@ from pyoncatng.widgets.runtable import Row, RunTable
 
 from usansemble.enums import ROLE_LABELS, MeasurementType
 from usansemble.role_cast import (
+    GROUP_COLUMN,
     ID_COLUMN,
     NAME_COLUMN,
     ROLE_COLUMN,
@@ -45,7 +46,7 @@ from usansemble.role_cast import (
     RunAssignment,
 )
 
-COLUMNS = (ID_COLUMN, NAME_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
+COLUMNS = (ID_COLUMN, NAME_COLUMN, GROUP_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
 
 # Relative column widths. Names are long (a USANS title), so the Name column
 # takes most of the width; every other column gets a weight of 1.
@@ -117,15 +118,18 @@ class RoleCastTable(ui.column):
 
     Params
     ------
+    grouping_function : Callable[[Row], Hashable]
+        Returns the key of the group of a fetched run, such as the ``grouping_function``
+        of the ``RunsSelector`` table. The runs of one group share a role.
     table_height : str, optional
         CSS height applied to the table (AG Grid needs a concrete height).
         Defaults to ``"400px"``.
     """
 
-    def __init__(self, *, table_height: str = "400px") -> None:
+    def __init__(self, grouping_function: Callable[[Row], Hashable], *, table_height: str = "400px") -> None:
         super().__init__()
         self._table_height = table_height
-        self._cast = RoleCast()
+        self._cast = RoleCast(grouping_function)
         self._callbacks: list[Callable[[list[RunAssignment]], None]] = []
         self._selection_action_lock = asyncio.Lock()
         self._build_ui()
@@ -275,7 +279,7 @@ class RoleCastTable(ui.column):
         self._set_selection_buttons_enabled(False)
 
     async def _on_assign(self, role: MeasurementType, _event: Any = None) -> None:
-        """Give ``role`` to every run sharing a name with a selected run."""
+        """Give ``role`` to every run of the group of a selected run."""
         if self._selection_action_lock.locked():
             return
         async with self._selection_action_lock:

@@ -4,9 +4,10 @@
 inline -- an :class:`~pyoncatng.widgets.login.OncatLogin` card above an
 :class:`~pyoncatng.widgets.iptsrungroupfrozentable.IPTSRunGroupFrozenTable` -- as a single
 reusable widget. The user signs in, types an IPTS number, and the table fills with that
-experiment's runs for a fixed facility/instrument (USANS by default), one row per title: the
-runs of one USANS measurement share a title, so each row stands for a whole sequence, with the
-columns Title, First, Last and Size.
+experiment's runs for a fixed facility/instrument (USANS by default), one row per sequence: the
+runs of one USANS sequence share the value of the process variable ``BL1A:CS:Scan:USANS:FirstRun``,
+the number of the first run of the sequence. The columns are FirstRun, Title (the title of the
+earliest run of the sequence), Last (the highest run number) and Size (the number of runs).
 
 It is the first building block of usansemble: later steps of the config-assembly flow consume
 the authenticated agent and the runs selected here. Groups are selected with AG Grid's stock
@@ -16,17 +17,18 @@ of the selected groups (``selected_source_rows()``).
 A **Fetch Runs** button below the table captures the runs of the selected groups. They are
 sorted by decreasing run number before being stored, the order in which ONCat lists the runs.
 Consumers read them through :attr:`RunsSelector.fetched_runs` or subscribe with
-:meth:`RunsSelector.on_runs_fetched`. Runs without a title are never fetched. A **Clear
-Selection** button beside the fetch button deselects all highlighted rows. Both buttons are
-enabled only while the table holds a selection of runs with a title; clearing the selection or
-loading another IPTS disables them again.
+:meth:`RunsSelector.on_runs_fetched`. Every group can be fetched, including the groups ``None``,
+``0`` and ``-1`` that gather the runs outside any sequence. A **Clear Selection** button
+beside the fetch button deselects all highlighted rows. Both buttons are enabled only while the
+table holds a selection; clearing the selection or loading another IPTS disables them again.
 """
 
-from collections.abc import Mapping
+import copy
+from collections.abc import Sequence
 from typing import Any, Callable, List, Optional
 
 from nicegui import ui
-from pyoncatng import by_pv
+from pyoncatng import by_pv, max_id, value_of_first
 from pyoncatng.configuration import get_data
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 
@@ -37,53 +39,52 @@ from pyoncatng.widgets.iptstable import KEY_COLUMN as ID_COLUMN
 from pyoncatng.widgets.iptstable import Row
 from pyoncatng.widgets.login import OncatLogin
 
+# The row-dict key and the header of the title of a run.
+TITLE_COLUMN = "Title"
+
+# The column whose value groups the runs of one sequence. It is the row-dict key of the
+# first run of the sequence and the header of the group column.
+FIRST_RUN_COLUMN = "FirstRun"
+
 PROCESSING_VARIABLES = (
-    ("Title", "datafiles.raw.metadata.entry.title"),
+    (TITLE_COLUMN, "datafiles.raw.metadata.entry.title"),
     ("Start Time", "datafiles.raw.metadata.entry.start_time"),
     ("Total Counts", "datafiles.raw.metadata.entry.total_counts"),
+    # The last value of the log is the first run of the sequence, as usansred reads it. It is -1
+    # or 0 for a run outside any sequence, and missing where ONCat has no statistics for the run.
+    (FIRST_RUN_COLUMN, "datafiles.raw.statistics.entry.daslogs.bl1a:cs:scan:usans:firstrun.last_value"),
 )
 
-# The column whose value groups the runs of one measurement. It is the row-dict key
-# of a run's title and the header of the group column.
-TITLE_COLUMN = PROCESSING_VARIABLES[0][0]
+# The columns shown after the group column, in display order. The title is that of the
+# earliest run of the group.
+SUMMARY_COLUMNS = (
+    (TITLE_COLUMN, value_of_first(TITLE_COLUMN)),
+    ("Last", max_id()),
+    ("Size", len),
+)
 
 # Gesture cheat-sheet captioning the table. The gestures come from AG Grid's multi-row
 # selection, and Ctrl/Cmd are both named because AG Grid treats Cmd as Ctrl on macOS.
 SELECTION_HELP = (
-    "Click selects a title · Ctrl/Cmd+click toggles · Shift+click selects a range · "
-    "Fetch Runs takes every run of the selected titles"
+    "Click selects a sequence · Ctrl/Cmd+click toggles · Shift+click selects a range · "
+    "Fetch Runs takes every run of the selected sequences"
 )
 
 # The button capturing the selection, and the two outcomes it reports.
 FETCH_BUTTON_LABEL = "Fetch Runs"
 CLEAR_BUTTON_LABEL = "Clear Selection"
 FETCHED_MESSAGE = "Fetched {n} run(s)."
-NO_SELECTION_MESSAGE = "Select at least one title first."
+NO_SELECTION_MESSAGE = "Select at least one sequence first."
 
 
-def _thaw(value: Any) -> Any:
-    """Rebuild ``value`` with mutable containers: mappings as dicts, lists and tuples as lists.
+def _copy_rows(rows: Sequence[Row]) -> List[Row]:
+    """Deep-copy ``rows`` into a new list, so nothing in it is shared with the caller.
 
-    ``IPTSRunGroupFrozenTable`` hands out read-only rows (``MappingProxyType`` and tuples),
-    which ``copy.deepcopy`` cannot copy. Rebuilding every container also leaves nothing
-    shared with the caller, whatever the columns are configured to fetch.
+    ``IPTSRunGroupFrozenTable`` hands out its own row dictionaries, not copies, and a column
+    may hold nested values such as lists. Copying them keeps a consumer from changing the
+    rows of the table through the runs it fetched.
     """
-    if isinstance(value, Mapping):
-        return {key: _thaw(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_thaw(item) for item in value]
-    return value
-
-
-def _copy_rows(rows: List[Row]) -> List[Row]:
-    """Copy a row list into plain dicts and lists, so nothing in it is shared with the caller."""
-    return [_thaw(row) for row in rows]
-
-
-def _row_has_title(row: Row) -> bool:
-    """Whether ``row`` has a title that can identify a measurement."""
-    title = row.get(TITLE_COLUMN)
-    return title is not None and str(title).strip() != ""
+    return copy.deepcopy(list(rows))
 
 
 class RunsSelector(ui.column):
@@ -144,7 +145,7 @@ class RunsSelector(ui.column):
 
     @property
     def table(self) -> IPTSRunGroupFrozenTable:
-        """The embedded table of runs grouped by title."""
+        """The embedded table of runs grouped by the first run of their sequence."""
         return self._table
 
     @property
@@ -156,7 +157,7 @@ class RunsSelector(ui.column):
     def fetched_runs(self) -> List[Row]:
         """The runs captured by the last **Fetch Runs**, by decreasing run number.
 
-        Each **Fetch Runs** click replaces this with the runs of the titles
+        Each **Fetch Runs** click replaces this with the runs of the sequences
         highlighted at the time; nothing else does. Loading another IPTS or signing out leaves
         the last capture in place, so it stays available to the later steps of
         the config-assembly flow until the user fetches again.
@@ -199,11 +200,12 @@ class RunsSelector(ui.column):
             self._table = (
                 IPTSRunGroupFrozenTable(
                     agent=self._login.agent,
-                    grouping_function=by_pv(TITLE_COLUMN),
-                    group_column=TITLE_COLUMN,
+                    grouping_function=by_pv(FIRST_RUN_COLUMN),
+                    group_column=FIRST_RUN_COLUMN,
                     facility=self._facility,
                     instrument=self._instrument,
                     processing_variables=PROCESSING_VARIABLES,
+                    summary_columns=SUMMARY_COLUMNS,
                 )
                 .classes("w-full")
                 .style(f"height: {self._table_height}")
@@ -248,12 +250,11 @@ class RunsSelector(ui.column):
     def _update_selection_buttons(self, rows: List[Row]) -> None:
         """Set both selection buttons from the selected ``rows``.
 
-        **Clear Selection** is enabled while any row is highlighted, **Fetch Runs** only while
-        a highlighted row has a title: the group without a title can be cleared but not
-        fetched. Every path that reacts to the selection goes through here, so the two buttons
-        cannot drift into disagreeing about what is selected. No rows disables both.
+        Both buttons are enabled while any row is highlighted. Every path that reacts to the
+        selection goes through here, so the two buttons cannot drift into disagreeing about what
+        is selected. No rows disables both.
         """
-        self._fetch_button.set_enabled(any(_row_has_title(row) for row in rows))
+        self._fetch_button.set_enabled(bool(rows))
         self._clear_button.set_enabled(bool(rows))
 
     async def _on_selection_change(self, event: Any) -> None:
@@ -286,14 +287,13 @@ class RunsSelector(ui.column):
         ``selected_source_rows()`` returns the runs of the selected groups, ordered by
         group, so the rows are sorted here into the order in which ONCat lists them.
         ``int`` keeps the ordering numeric should ONCat ever report the run number as a
-        string. Runs without a title are left out.
+        string.
         """
-        selected = await self._table.selected_source_rows()
-        rows = [row for row in selected if _row_has_title(row)]
+        rows = await self._table.selected_source_rows()
         if not rows:
             # Reaching here means the enabled state was stale, so correct it and
             # report the reason. Any previously fetched runs are left intact.
-            self._update_selection_buttons(selected)
+            self._update_selection_buttons(rows)
             self._set_fetch_status(NO_SELECTION_MESSAGE)
             return
         self._fetched_runs = sorted(_copy_rows(rows), key=lambda row: int(row[ID_COLUMN]), reverse=True)
