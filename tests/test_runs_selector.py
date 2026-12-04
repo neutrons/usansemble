@@ -95,14 +95,21 @@ async def _load(selector: RunsSelector, fake_agent, runs: list) -> None:
     await selector.table._on_load()
 
 
-def _run(run_id: int, title: str, first_run: int | None = None) -> dict:
+_RUN_ITSELF = object()
+
+
+def _run(run_id: int, title: str, first_run=_RUN_ITSELF) -> dict:
     """A run as returned by ONCat, for the given run number, title and first run of its sequence.
 
     The first run defaults to the run itself, so that a run is its own sequence. ``None`` stands
-    for a run whose ONCat record has no value.
+    for a run whose ONCat record has no value, so the run lacks the field.
     """
-    run = {**SAMPLE_RUN, "id": run_id, "datafiles.raw.metadata.entry.title": title, FIRST_RUN_PATH: run_id}
-    if first_run is not None:
+    run = {**SAMPLE_RUN, "id": run_id, "datafiles.raw.metadata.entry.title": title}
+    if first_run is _RUN_ITSELF:
+        run[FIRST_RUN_PATH] = run_id
+    elif first_run is None:
+        del run[FIRST_RUN_PATH]
+    else:
         run[FIRST_RUN_PATH] = first_run
     return run
 
@@ -461,8 +468,7 @@ async def test_groups_outside_a_sequence_are_fetchable(user: User, fake_agent) -
     await user.open("/runs")
     selector = _selector(user)
     # No value in ONCat, 0 and -1 give the groups None, 0 and -1, beside a real sequence.
-    runs = [_run(4, "A", first_run=4), _run(3, "", first_run=-1), _run(2, "", first_run=0), _run(1, "")]
-    runs[3].pop(FIRST_RUN_PATH)
+    runs = [_run(4, "A", first_run=4), _run(3, "", first_run=-1), _run(2, "", first_run=0), _run(1, "", first_run=None)]
     await _load(selector, fake_agent, runs)
     rows = _inner_grid(selector).options["rowData"]
     assert [row["FirstRun"] for row in rows] == [4, -1, 0, None]
