@@ -17,8 +17,8 @@ of the selected groups (``selected_source_rows()``).
 A **Fetch Runs** button below the table captures the runs of the selected groups. They are
 sorted by decreasing run number before being stored, the order in which ONCat lists the runs.
 Consumers read them through :attr:`RunsSelector.fetched_runs` or subscribe with
-:meth:`RunsSelector.on_runs_fetched`. Every group can be fetched, including the groups ``""``,
-``"0"`` and ``"-1"`` that gather the runs outside any sequence. A **Clear Selection** button
+:meth:`RunsSelector.on_runs_fetched`. Every group can be fetched, including the groups ``None``,
+``0`` and ``-1`` that gather the runs outside any sequence. A **Clear Selection** button
 beside the fetch button deselects all highlighted rows. Both buttons are enabled only while the
 table holds a selection; clearing the selection or loading another IPTS disables them again.
 """

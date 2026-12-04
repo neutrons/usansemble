@@ -145,12 +145,11 @@ async def test_runs_selector_load_populates_table(user: User, fake_agent) -> Non
     # The inner grid carries one row for the run's title group.
     assert _inner_grid(selector).options["rowData"] == [
         {
-            "FirstRun": "33221",
+            "FirstRun": 33221,
             "Title": "Align:0 stop rheometer",
-            "Last": "33221",
-            "Size": "1",
+            "Last": 33221,
+            "Size": 1,
             "_group_index": 0,
-            "_errors": [],
         }
     ]
 
@@ -398,8 +397,8 @@ async def test_load_shows_one_row_per_sequence(user: User, fake_agent) -> None:
     await _load(selector, fake_agent, runs)
 
     assert _inner_grid(selector).options["rowData"] == [
-        {"FirstRun": "1", "Title": "A first", "Last": "3", "Size": "2", "_group_index": 0, "_errors": []},
-        {"FirstRun": "2", "Title": "B", "Last": "2", "Size": "1", "_group_index": 1, "_errors": []},
+        {"FirstRun": 1, "Title": "A first", "Last": 3, "Size": 2, "_group_index": 0},
+        {"FirstRun": 2, "Title": "B", "Last": 2, "Size": 1, "_group_index": 1},
     ]
 
 
@@ -416,8 +415,8 @@ async def test_load_groups_runs_like_ipts_38077(user: User, fake_agent) -> None:
 
     rows = _inner_grid(selector).options["rowData"]
     assert [(row["FirstRun"], row["Title"], row["Last"], row["Size"]) for row in rows] == [
-        ("-1", "outside", "50393", "4"),
-        ("50387", "scan 50387", "50391", "5"),
+        (-1, "outside", 50393, 4),
+        (50387, "scan 50387", 50391, 5),
     ]
 
 
@@ -456,12 +455,12 @@ async def test_fetch_converts_frozen_rows_to_plain_values(user: User) -> None:
 async def test_groups_outside_a_sequence_are_fetchable(user: User, fake_agent) -> None:
     await user.open("/runs")
     selector = _selector(user)
-    # No value in ONCat, 0 and -1 give the groups "", "0" and "-1", beside a real sequence.
+    # No value in ONCat, 0 and -1 give the groups None, 0 and -1, beside a real sequence.
     runs = [_run(4, "A", first_run=4), _run(3, "", first_run=-1), _run(2, "", first_run=0), _run(1, "")]
     runs[3].pop(FIRST_RUN_PATH)
     await _load(selector, fake_agent, runs)
     rows = _inner_grid(selector).options["rowData"]
-    assert [row["FirstRun"] for row in rows] == ["4", "-1", "0", ""]
+    assert [row["FirstRun"] for row in rows] == [4, -1, 0, None]
 
     # Selected alone, any of these groups can be fetched, and its runs are taken.
     _stub_group_selection(selector, 1, 2, 3)

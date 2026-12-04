@@ -11,7 +11,7 @@ anticipates it.
 """
 
 import copy
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 
 from pyoncatng.widgets.iptstable import KEY_COLUMN as ID_COLUMN
@@ -44,7 +44,7 @@ class RunAssignment:
 
     run_number: int
     name: str
-    group: str
+    group: Hashable
     role: MeasurementType = MeasurementType.SAMPLE
     thickness: float | None = None
     transmission: float | None = None
@@ -70,15 +70,16 @@ class RoleCast:
     takes the role of the runs of its group already in the cast. The group of a
     run is the key that the grouping function gives its row, the function the
     ``RunsSelector`` table groups its runs with, so the cast follows whatever the
-    runs were grouped by. Keys are compared exactly.
+    runs were grouped by. Keys keep the type that the grouping function gives them,
+    and are compared exactly.
 
     Params
     ------
-    grouping_function : Callable[[Row], str]
+    grouping_function : Callable[[Row], Hashable]
         Returns the key of the group of a fetched run row.
     """
 
-    def __init__(self, grouping_function: Callable[[Row], str]) -> None:
+    def __init__(self, grouping_function: Callable[[Row], Hashable]) -> None:
         self._grouping_function = grouping_function
         self._assignments: dict[int, RunAssignment] = {}
 
