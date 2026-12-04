@@ -12,13 +12,18 @@ from usansemble.enums import MeasurementType
 from usansemble.role_cast import RoleCast, RunAssignment
 from usansemble.widgets import runs_selector
 
+_RUN_ITSELF = object()
 
-def _row(run_id, title: str = "Align:500 10min cure with SI", first_run=None) -> dict:
-    """A fetched row as ``RunsSelector`` emits it. The first run defaults to the run itself."""
+
+def _row(run_id, title: str = "Align:500 10min cure with SI", first_run=_RUN_ITSELF) -> dict:
+    """A fetched row as ``RunsSelector`` emits it, with an integer FirstRun, or ``None`` for a run without one.
+
+    The first run defaults to the run itself.
+    """
     return {
         "ID": run_id,
         "Title": title,
-        "FirstRun": str(run_id if first_run is None else first_run),
+        "FirstRun": run_id if first_run is _RUN_ITSELF else first_run,
         "Start Time": "2020-11-23T20:31:23.874765-05:00",
         "Total Counts": 261607,
     }
@@ -107,6 +112,29 @@ def test_runs_outside_a_sequence_form_groups_like_any_other() -> None:
     cast.assign([2], MeasurementType.BACKGROUND)
 
     assert _roles(cast) == {
+        3: MeasurementType.SAMPLE,
+        2: MeasurementType.BACKGROUND,
+        1: MeasurementType.BACKGROUND,
+    }
+
+
+def test_runs_without_a_first_run_form_their_own_group() -> None:
+    cast = RoleCast(by_pv("FirstRun"))
+    cast.add_runs(
+        [
+            _row(1, first_run=None),
+            _row(2, first_run=None),
+            _row(3, first_run=-1),
+            _row(4, first_run=0),
+            _row(5, first_run=5),
+        ]
+    )
+
+    cast.assign([2], MeasurementType.BACKGROUND)
+
+    assert _roles(cast) == {
+        5: MeasurementType.SAMPLE,
+        4: MeasurementType.SAMPLE,
         3: MeasurementType.SAMPLE,
         2: MeasurementType.BACKGROUND,
         1: MeasurementType.BACKGROUND,
