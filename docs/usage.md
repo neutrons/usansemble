@@ -54,9 +54,9 @@ pyoncatng's `OncatLogin` and `IPTSRunGroupFrozenTable`:
 Below the `RunsSelector`, the landing page mounts a `RoleCastTable`, where each
 fetched run is assigned the role it plays in the reduction: sample, background
 or empty cell. The table lists each run's ID, Name (its title, which is empty
-for a run without one), Role, Thickness
-and Transmission, by decreasing run number. Thickness and Transmission are
-empty for now.
+for a run without one), Group (its FirstRun value, empty for a run without
+one), Role, Thickness and Transmission, by decreasing run number. Runs with
+the same Group share one role. Thickness and Transmission are empty for now.
 
 1. Click **Fetch Runs** in the `RunsSelector` to add the highlighted runs to the
    role table. Each fetch adds runs; runs already in the table stay, with their
@@ -69,7 +69,10 @@ empty for now.
    assign that role. The runs of one sequence belong to one group, so a button
    assigns the role to every run of the group of a selected run. Runs of the
    same group therefore always have the same role, whatever their Names. The
-   group of a run is its FirstRun value, compared exactly.
+   group of a run is its FirstRun value, compared exactly. Runs outside any
+   sequence are grouped by their value too: all runs with a FirstRun of `-1`
+   share one role, as do all runs with `0` and all runs without a value, across
+   every IPTS fetched into the table.
 4. Click **Remove Runs** to take the selected runs out of the table. Only the
    selected runs are removed; other runs of the same group stay, with their
    role.

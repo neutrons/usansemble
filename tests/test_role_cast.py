@@ -184,6 +184,7 @@ def test_as_rows_projects_assignments() -> None:
         {
             "ID": 2,
             "Name": "title 2",
+            "Group": "title 2",
             "Role": "sample",
             "Thickness": None,
             "Transmission": None,
@@ -192,6 +193,7 @@ def test_as_rows_projects_assignments() -> None:
         {
             "ID": 1,
             "Name": "title 1",
+            "Group": "title 1",
             "Role": "empty cell",
             "Thickness": None,
             "Transmission": None,

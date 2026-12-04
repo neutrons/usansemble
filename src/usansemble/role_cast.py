@@ -28,6 +28,7 @@ TITLE_COLUMN = "Title"
 # no matching grid column: it carries the raw enum value for the row-coloring
 # rules, which then do not depend on the display label.
 NAME_COLUMN = "Name"
+GROUP_COLUMN = "Group"
 ROLE_COLUMN = "Role"
 THICKNESS_COLUMN = "Thickness"
 TRANSMISSION_COLUMN = "Transmission"
@@ -168,6 +169,7 @@ class RoleCast:
             {
                 ID_COLUMN: assignment.run_number,
                 NAME_COLUMN: assignment.name,
+                GROUP_COLUMN: assignment.group,
                 ROLE_COLUMN: ROLE_LABELS[assignment.role],
                 THICKNESS_COLUMN: assignment.thickness,
                 TRANSMISSION_COLUMN: assignment.transmission,

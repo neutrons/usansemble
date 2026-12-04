@@ -120,8 +120,24 @@ async def test_add_runs_shows_every_run_as_a_sample(user: User) -> None:
     widget.add_runs([_row(1), _row(2)])
 
     assert widget.table.options["rowData"] == [
-        {"ID": 2, "Name": "title 2", "Role": "sample", "Thickness": None, "Transmission": None, "_role": "sample"},
-        {"ID": 1, "Name": "title 1", "Role": "sample", "Thickness": None, "Transmission": None, "_role": "sample"},
+        {
+            "ID": 2,
+            "Name": "title 2",
+            "Group": "title 2",
+            "Role": "sample",
+            "Thickness": None,
+            "Transmission": None,
+            "_role": "sample",
+        },
+        {
+            "ID": 1,
+            "Name": "title 1",
+            "Group": "title 1",
+            "Role": "sample",
+            "Thickness": None,
+            "Transmission": None,
+            "_role": "sample",
+        },
     ]
 
 
@@ -437,7 +453,7 @@ async def test_name_column_takes_most_of_the_width(user: User) -> None:
     # NiceGUI's fit-to-width strategy overrides flex, so it must be gone.
     assert "autoSizeStrategy" not in options
     flex = {column["field"]: column["flex"] for column in options["columnDefs"]}
-    assert flex == {"ID": 1, "Name": 3, "Role": 1, "Thickness": 1, "Transmission": 1}
+    assert flex == {"ID": 1, "Name": 3, "Group": 1, "Role": 1, "Thickness": 1, "Transmission": 1}
     name = next(column for column in options["columnDefs"] if column["field"] == "Name")
     assert name["tooltipField"] == "Name"
 

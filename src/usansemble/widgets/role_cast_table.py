@@ -35,6 +35,7 @@ from pyoncatng.widgets.runtable import Row, RunTable
 
 from usansemble.enums import ROLE_LABELS, MeasurementType
 from usansemble.role_cast import (
+    GROUP_COLUMN,
     ID_COLUMN,
     NAME_COLUMN,
     ROLE_COLUMN,
@@ -45,7 +46,7 @@ from usansemble.role_cast import (
     RunAssignment,
 )
 
-COLUMNS = (ID_COLUMN, NAME_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
+COLUMNS = (ID_COLUMN, NAME_COLUMN, GROUP_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
 
 # Relative column widths. Names are long (a USANS title), so the Name column
 # takes most of the width; every other column gets a weight of 1.
