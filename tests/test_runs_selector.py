@@ -8,7 +8,7 @@ run against a scriptable agent. A test reaches the live element through
 """
 
 import asyncio
-from types import MappingProxyType, SimpleNamespace
+from types import SimpleNamespace
 
 import pytest
 from nicegui.testing import User
@@ -432,26 +432,29 @@ async def test_fetch_takes_every_run_of_the_selected_groups(user: User, fake_age
 
     await selector._on_fetch()
 
-    # Plain dicts, by decreasing run number, although the table holds frozen rows.
+    # Plain dicts, by decreasing run number.
     assert [row[ID_COLUMN] for row in selector.fetched_runs] == [2, 1]
     assert all(type(row) is dict for row in selector.fetched_runs)
     assert [row[ID_COLUMN] for row in seen[0]] == [2, 1]
     await user.should_see(FETCHED_MESSAGE.format(n=2))
 
 
-@pytest.mark.usefixtures("fake_agent")
-async def test_fetch_converts_frozen_rows_to_plain_values(user: User) -> None:
+async def test_fetch_does_not_share_rows_with_the_table(user: User, fake_agent) -> None:
     await user.open("/runs")
     selector = _selector(user)
-    row = MappingProxyType({**_row(33221), "Total Counts": (1, 2, MappingProxyType({"a": (3,)}))})
-    _stub_selection(selector, [row])
-
+    await _load(selector, fake_agent, [_run(2, "A", first_run=1), _run(1, "A", first_run=1)])
+    _stub_group_selection(selector, 0)
     await selector._on_fetch()
 
-    fetched = selector.fetched_runs[0]
-    assert fetched["Total Counts"] == [1, 2, {"a": [3]}]
-    fetched["Total Counts"][2]["a"].append(4)
-    assert selector.fetched_runs[0]["Total Counts"] == [1, 2, {"a": [3]}]
+    # The table holds the dictionaries of its rows themselves, so changing a fetched run, or
+    # adding a key to it, must leave the rows of the table as they were.
+    table_rows = [dict(row) for row in selector.table.rows]
+    for fetched in selector.fetched_runs:
+        fetched[TITLE_COLUMN] = "mutated"
+        fetched["added"] = True
+
+    assert [dict(row) for row in selector.table.rows] == table_rows
+    assert all(not any(fetched is row for row in selector.table.rows) for fetched in selector.fetched_runs)
 
 
 async def test_groups_outside_a_sequence_are_fetchable(user: User, fake_agent) -> None:

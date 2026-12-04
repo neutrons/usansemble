@@ -23,7 +23,8 @@ beside the fetch button deselects all highlighted rows. Both buttons are enabled
 table holds a selection; clearing the selection or loading another IPTS disables them again.
 """
 
-from collections.abc import Mapping
+import copy
+from collections.abc import Sequence
 from typing import Any, Callable, List, Optional
 
 from nicegui import ui
@@ -76,23 +77,14 @@ FETCHED_MESSAGE = "Fetched {n} run(s)."
 NO_SELECTION_MESSAGE = "Select at least one sequence first."
 
 
-def _thaw(value: Any) -> Any:
-    """Rebuild ``value`` with mutable containers: mappings as dicts, lists and tuples as lists.
+def _copy_rows(rows: Sequence[Row]) -> List[Row]:
+    """Deep-copy ``rows`` into a new list, so nothing in it is shared with the caller.
 
-    ``IPTSRunGroupFrozenTable`` hands out read-only rows (``MappingProxyType`` and tuples),
-    which ``copy.deepcopy`` cannot copy. Rebuilding every container also leaves nothing
-    shared with the caller, whatever the columns are configured to fetch.
+    ``IPTSRunGroupFrozenTable`` hands out its own row dictionaries, not copies, and a column
+    may hold nested values such as lists. Copying them keeps a consumer from changing the
+    rows of the table through the runs it fetched.
     """
-    if isinstance(value, Mapping):
-        return {key: _thaw(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_thaw(item) for item in value]
-    return value
-
-
-def _copy_rows(rows: List[Row]) -> List[Row]:
-    """Copy a row list into plain dicts and lists, so nothing in it is shared with the caller."""
-    return [_thaw(row) for row in rows]
+    return copy.deepcopy(list(rows))
 
 
 class RunsSelector(ui.column):
