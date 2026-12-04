@@ -5,7 +5,7 @@
 name = "usansemble"
 description = "NiceGUI web app to assemble usansred JSON reduction configurations"
 dynamic = ["version"]
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 license = { text = "GPL-3.0" }
 keywords = ["neutrons", "usans", "usansred", "oncat", "nicegui"]
 readme = "README.md"
@@ -83,7 +83,7 @@ platforms = ["linux-64", "osx-arm64"] # add additional platforms as needed
 
 [tool.pixi.dependencies]
 # Conda package dependencies
-python = ">=3.11"
+python = ">=3.14"
 pyoncatng = ">=0.6.0"
 nicegui = "*"
 argcomplete = "*"
@@ -110,7 +110,7 @@ hatchling = "*"
 versioningit = "*"
 
 [tool.pixi.package.run-dependencies]
-python = ">=3.11"
+python = ">=3.14"
 pyoncatng = ">=0.6.0"
 nicegui = "*"
 argcomplete = "*"
