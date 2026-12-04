@@ -27,5 +27,13 @@ def roles_page() -> None:
     RoleCastTable(by_pv("Title"))
 
 
+@ui.page("/sequences")
+def sequences_page() -> None:
+    # The wiring of the landing page: the role table groups runs as the selector's table does.
+    selector = RunsSelector(client_id="0123456489", facility="SNS", instrument="USANS")
+    role_table = RoleCastTable(selector.table.grouping_function)
+    selector.on_runs_fetched(role_table.add_runs)
+
+
 if __name__ in {"__main__", "__mp_main__"}:
     ui.run(storage_secret="test secret")

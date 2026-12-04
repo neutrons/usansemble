@@ -15,6 +15,8 @@ from nicegui.testing import User
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.login import OncatLogin
 
+from usansemble.enums import MeasurementType
+from usansemble.widgets.role_cast_table import RoleCastTable
 from usansemble.widgets.runs_selector import (
     CLEAR_BUTTON_LABEL,
     FETCH_BUTTON_LABEL,
@@ -497,3 +499,27 @@ def test_fetch_sorts_on_the_table_key_column() -> None:
     # break the sort; ID_COLUMN aliases that constant.
     assert ID_COLUMN == "ID"
     assert ID_COLUMN not in [label for label, _ in PROCESSING_VARIABLES]
+
+
+async def test_fetched_sequences_share_a_role_in_the_role_table(user: User, fake_agent) -> None:
+    # The page wires the role table to the grouping function of the selector's table.
+    await user.open("/sequences")
+    selector = _selector(user)
+    role_table = next(iter(user.find(RoleCastTable).elements))
+    # Runs 1 and 2 are one sequence under different titles; run 3 has the title of run 1 in another sequence.
+    runs = [_run(3, "a", first_run=3), _run(2, "b", first_run=1), _run(1, "a", first_run=1)]
+    await _load(selector, fake_agent, runs)
+    _stub_group_selection(selector, 0, 1)
+    await selector._on_selection_change(USER_SELECTION)
+    await selector._on_fetch()
+
+    assert [(row["ID"], row["Group"]) for row in role_table.table.options["rowData"]] == [(3, 3), (2, 1), (1, 1)]
+
+    async def _selected_rows():
+        return [{"ID": 1, "Name": "a"}]
+
+    role_table.table.get_selected_rows = _selected_rows
+    await role_table._on_assign(MeasurementType.BACKGROUND)
+
+    roles = {row["ID"]: row["_role"] for row in role_table.table.options["rowData"]}
+    assert roles == {3: "sample", 2: "background", 1: "background"}
