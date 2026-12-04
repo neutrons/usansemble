@@ -27,7 +27,7 @@ buttons are disabled again. Runs are listed by decreasing run number, as
 import asyncio
 import functools
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from typing import Any
 
 from nicegui import ui
@@ -117,7 +117,7 @@ class RoleCastTable(ui.column):
 
     Params
     ------
-    grouping_function : Callable[[Row], str]
+    grouping_function : Callable[[Row], Hashable]
         Returns the key of the group of a fetched run, such as the ``grouping_function``
         of the ``RunsSelector`` table. The runs of one group share a role.
     table_height : str, optional
@@ -125,7 +125,7 @@ class RoleCastTable(ui.column):
         Defaults to ``"400px"``.
     """
 
-    def __init__(self, grouping_function: Callable[[Row], str], *, table_height: str = "400px") -> None:
+    def __init__(self, grouping_function: Callable[[Row], Hashable], *, table_height: str = "400px") -> None:
         super().__init__()
         self._table_height = table_height
         self._cast = RoleCast(grouping_function)
