@@ -151,6 +151,19 @@ def test_runs_with_a_nan_first_run_share_the_group_of_runs_without_one() -> None
     assert {assignment.group for assignment in cast.assignments} == {None}
 
 
+@pytest.mark.parametrize("key", [(1, 2), [1, 2], {"a": 1}, {1, 2}, b"ab"], ids=lambda key: type(key).__name__)
+def test_a_key_that_is_not_a_scalar_is_taken_as_none(key) -> None:
+    # The grouped table gives such a key to the group None, and the cast must agree with it. An
+    # unhashable key would otherwise raise TypeError, and a tuple would form a group of its own.
+    cast = RoleCast(lambda row: key if row["ID"] != 3 else None)
+    cast.add_runs([_row(1), _row(2), _row(3)])
+
+    cast.assign([3], MeasurementType.BACKGROUND)
+
+    assert {assignment.group for assignment in cast.assignments} == {None}
+    assert set(_roles(cast).values()) == {MeasurementType.BACKGROUND}
+
+
 def test_add_runs_orders_by_decreasing_run_number() -> None:
     # The role table lists runs highest first, as the RunsSelector table does,
     # whatever order the caller passes them in.

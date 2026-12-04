@@ -15,6 +15,7 @@ import math
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 
+from pyoncatng.core.grouping import guard_grouping_function
 from pyoncatng.widgets.iptstable import KEY_COLUMN as ID_COLUMN
 from pyoncatng.widgets.iptstable import Row
 
@@ -78,11 +79,14 @@ class RoleCast:
     Params
     ------
     grouping_function : Callable[[Row], Hashable]
-        Returns the key of the group of a fetched run row.
+        Returns the key of the group of a fetched run row. As in the grouped table, a key that is
+        a non-text iterable or is unhashable is taken as ``None``.
     """
 
     def __init__(self, grouping_function: Callable[[Row], Hashable]) -> None:
-        self._grouping_function = grouping_function
+        # The grouped table guards its grouping function, so the cast guards it too and both give the
+        # same key to a run. The guard returns a function that is already guarded as it is.
+        self._grouping_function = guard_grouping_function(grouping_function)
         self._assignments: dict[int, RunAssignment] = {}
 
     @property
@@ -123,7 +127,8 @@ class RoleCast:
     def _group_of(self, row: Row) -> Hashable:
         """The key of the group of ``row``, with a ``NaN`` key taken as ``None``, as the grouped table does.
 
-        Distinct ``NaN`` values never compare equal, so each would otherwise be a group of its own.
+        Distinct ``NaN`` values never compare equal, so each would otherwise be a group of its own. The
+        guarded grouping function has already replaced the keys that are non-text iterables or unhashable.
         """
         key = self._grouping_function(row)
         return None if isinstance(key, float) and math.isnan(key) else key
