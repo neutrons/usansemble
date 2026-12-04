@@ -11,6 +11,7 @@ anticipates it.
 """
 
 import copy
+import math
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 
@@ -112,12 +113,20 @@ class RoleCast:
             run_number = int(row[ID_COLUMN])
             if run_number in assignments:
                 continue
-            group = self._grouping_function(row)
+            group = self._group_of(row)
             role = group_roles.get(group, MeasurementType.SAMPLE)
             assignments[run_number] = RunAssignment(run_number=run_number, name=_row_name(row), group=group, role=role)
             added.append(run_number)
         self._assignments = dict(sorted(assignments.items(), reverse=True))
         return sorted(added, reverse=True)
+
+    def _group_of(self, row: Row) -> Hashable:
+        """The key of the group of ``row``, with a ``NaN`` key taken as ``None``, as the grouped table does.
+
+        Distinct ``NaN`` values never compare equal, so each would otherwise be a group of its own.
+        """
+        key = self._grouping_function(row)
+        return None if isinstance(key, float) and math.isnan(key) else key
 
     def remove(self, run_numbers: Iterable[int]) -> list[int]:
         """Remove the runs in ``run_numbers``, and only those.

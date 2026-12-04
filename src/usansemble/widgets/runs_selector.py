@@ -38,21 +38,21 @@ from pyoncatng.widgets.iptstable import KEY_COLUMN as ID_COLUMN
 from pyoncatng.widgets.iptstable import Row
 from pyoncatng.widgets.login import OncatLogin
 
+# The row-dict key and the header of the title of a run.
+TITLE_COLUMN = "Title"
+
+# The column whose value groups the runs of one sequence. It is the row-dict key of the
+# first run of the sequence and the header of the group column.
+FIRST_RUN_COLUMN = "FirstRun"
+
 PROCESSING_VARIABLES = (
-    ("Title", "datafiles.raw.metadata.entry.title"),
+    (TITLE_COLUMN, "datafiles.raw.metadata.entry.title"),
     ("Start Time", "datafiles.raw.metadata.entry.start_time"),
     ("Total Counts", "datafiles.raw.metadata.entry.total_counts"),
     # The last value of the log is the first run of the sequence, as usansred reads it. It is -1
     # or 0 for a run outside any sequence, and missing where ONCat has no statistics for the run.
-    ("FirstRun", "datafiles.raw.statistics.entry.daslogs.bl1a:cs:scan:usans:firstrun.last_value"),
+    (FIRST_RUN_COLUMN, "datafiles.raw.statistics.entry.daslogs.bl1a:cs:scan:usans:firstrun.last_value"),
 )
-
-# The row-dict key and the header of the title of a run.
-TITLE_COLUMN = PROCESSING_VARIABLES[0][0]
-
-# The column whose value groups the runs of one sequence. It is the row-dict key of the
-# first run of the sequence and the header of the group column.
-FIRST_RUN_COLUMN = PROCESSING_VARIABLES[3][0]
 
 # The columns shown after the group column, in display order. The title is that of the
 # earliest run of the group.

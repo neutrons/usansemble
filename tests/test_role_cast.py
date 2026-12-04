@@ -141,6 +141,16 @@ def test_runs_without_a_first_run_form_their_own_group() -> None:
     }
 
 
+def test_runs_with_a_nan_first_run_share_the_group_of_runs_without_one() -> None:
+    cast = RoleCast(by_pv("FirstRun"))
+    cast.add_runs([_row(1, first_run=float("nan")), _row(2, first_run=float("nan")), _row(3, first_run=None)])
+
+    cast.assign([1], MeasurementType.BACKGROUND)
+
+    assert set(_roles(cast).values()) == {MeasurementType.BACKGROUND}
+    assert {assignment.group for assignment in cast.assignments} == {None}
+
+
 def test_add_runs_orders_by_decreasing_run_number() -> None:
     # The role table lists runs highest first, as the RunsSelector table does,
     # whatever order the caller passes them in.
@@ -301,7 +311,7 @@ def test_assign_returns_the_measurement_to_sample() -> None:
     assert set(_roles(cast).values()) == {MeasurementType.SAMPLE}
 
 
-def test_assign_compares_names_exactly() -> None:
+def test_assign_compares_group_keys_exactly() -> None:
     cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(1, title="cure"), _row(2, title="Cure"), _row(3, title="cure ")])
 
@@ -323,7 +333,7 @@ def test_assign_nothing_changes_nothing() -> None:
     assert set(_roles(cast).values()) == {MeasurementType.SAMPLE}
 
 
-def test_new_run_takes_the_role_of_its_name_group() -> None:
+def test_new_run_takes_the_role_of_its_group() -> None:
     # 33219 is fetched later but belongs to the measurement already assigned.
     cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(n, title="cure") for n in (33215, 33216)] + [_row(33221, title="align")])
@@ -339,7 +349,7 @@ def test_new_run_takes_the_role_of_its_name_group() -> None:
     }
 
 
-def test_new_run_takes_the_role_of_its_name_group_outside_the_fetch() -> None:
+def test_new_run_takes_the_role_of_its_group_outside_the_fetch() -> None:
     cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(1, title="cure")])
     cast.assign([1], MeasurementType.BACKGROUND)
@@ -350,7 +360,7 @@ def test_new_run_takes_the_role_of_its_name_group_outside_the_fetch() -> None:
     assert _roles(cast) == {2: MeasurementType.BACKGROUND, 1: MeasurementType.BACKGROUND}
 
 
-def test_new_run_without_a_name_group_starts_as_a_sample() -> None:
+def test_new_run_without_a_group_in_the_cast_starts_as_a_sample() -> None:
     cast = RoleCast(by_pv("Title"))
     cast.add_runs([_row(1, title="cure")])
     cast.assign([1], MeasurementType.BACKGROUND)
