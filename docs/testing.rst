@@ -16,17 +16,20 @@ real ONCat responses, which are kept in ``tests/data/oncat``, through the agents
 * the ``fake_agent`` fixture patches it with a scriptable ``FakeAgent``, for the tests that need a run without
   statistics, a failure of the sign-in, or any other case that no recording holds.
 
-The recording of SNS USANS IPTS-38077 holds the 104 runs of that experiment, with ``datafiles.raw.metadata`` and
-``datafiles.raw.statistics``.
+The recording of <Facility> <Instrument> IPTS-#### holds the metadata of that experiment's runs,
+with ``datafiles.raw.metadata`` and ``datafiles.raw.statistics``.
+The recorder leaves out the ``user<n>`` entries, which hold the names and the user IDs of the team of the experiment.
+``tests/test_recordings.py`` checks that every recording in ``tests/data/oncat`` reads, has runs, and holds no
+``user<n>`` entry.
 
 Making a recording
 ~~~~~~~~~~~~~~~~~~
 
-A recording is made with the ``record-oncat`` task. For example, the recording of IPTS-38077 is made with:
+A recording is made with the ``record-oncat`` task. For example, the recording of IPTS-12345 is made with:
 
 .. code-block:: bash
 
-   pixi run record-oncat SNS USANS IPTS-38077
+   pixi run record-oncat SNS USANS IPTS-12345
 
 The task signs in to ONCat with the device flow, which needs an ONCat account and a browser, downloads the runs of
 the experiment, and writes them to ``tests/data/oncat``. The name of the file is a digest of the facility, the
@@ -37,7 +40,3 @@ recorded again only when needed.
 The task signs in with the ``[login.oncat]`` settings of ``~/.pyoncatng/configuration.ini``, not with
 ``tests/data/configuration.ini``, which only serves the tests. ``pyoncatng`` creates that file from its template when
 it is first used, and the default ``oncat_url`` is ``https://oncat.ornl.gov``.
-
-The recorder leaves out the ``user<n>`` entries, which hold the names and the user IDs of the team of the experiment.
-``tests/test_recordings.py`` checks that every recording in ``tests/data/oncat`` reads, has runs, and holds no
-``user<n>`` entry.
