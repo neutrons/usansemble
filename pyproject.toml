@@ -84,7 +84,7 @@ platforms = ["linux-64", "osx-arm64"] # add additional platforms as needed
 [tool.pixi.dependencies]
 # Conda package dependencies
 python = ">=3.14"
-pyoncatng = ">=0.7.0"
+pyoncatng = ">=0.8.0"
 nicegui = "*"
 argcomplete = "*"
 # Security-hardening version pins (CVE mitigations)
@@ -111,7 +111,7 @@ versioningit = "*"
 
 [tool.pixi.package.run-dependencies]
 python = ">=3.14"
-pyoncatng = ">=0.7.0"
+pyoncatng = ">=0.8.0"
 nicegui = "*"
 argcomplete = "*"
 
@@ -170,6 +170,7 @@ build-docs = { cmd = 'sphinx-build -b html docs docs/_build', description = "Bui
 test-docs = { cmd = "sphinx-build -M doctest docs docs/_build", description = "Test building the documentation" }
 # Testing
 test = { description = "Run the test suite", cmd = "pytest" }
+record-oncat = { description = "Record the ONCat runs of one IPTS into tests/data/oncat (arguments: <facility> <instrument> IPTS-<number>)", cmd = "python -m pyoncatng.core.records --directory tests/data/oncat" }
 # Packaging
 conda-build-command = { cmd = "pixi publish --target-channel ./local-channel", description = "Build the conda package command" }
 conda-build = { description = "Build the conda package", depends-on = [
