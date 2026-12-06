@@ -17,7 +17,7 @@ real ONCat responses, which are kept in ``tests/data/oncat``, through the agents
   statistics, a failure of the sign-in, or any other case that no recording holds.
 
 The recording of SNS USANS IPTS-38077 holds the 104 runs of that experiment, with ``datafiles.raw.metadata`` and
-``datafiles.raw.statistics``. It matches the recording of the same experiment that ``pyoncatng`` publishes.
+``datafiles.raw.statistics``.
 
 Making a recording
 ~~~~~~~~~~~~~~~~~~

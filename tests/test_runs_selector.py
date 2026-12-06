@@ -1,11 +1,11 @@
 """Tests for the RunsSelector composite widget.
 
 ``RunsSelector`` packages pyoncatng's ``OncatLogin`` + ``IPTSRunGroupFrozenTable``. The tests
-use NiceGUI's in-process ``user`` simulation. The ``recorded_agent`` fixture replays the recording of
-IPTS-38077; the ``fake_agent`` fixture patches
-``pyoncatng.core.service.build_agent`` so the login card (and the table it feeds)
-run against a scriptable agent. A test reaches the live element through
-``user.find`` and scripts ``Run.list`` before loading.
+use NiceGUI's in-process ``user`` simulation. Either the ``recorded_agent`` fixture or the
+``fake_agent`` fixture patches ``pyoncatng.core.service.build_agent``, so the login card (and the
+table it feeds) run against an agent that replays the recording of IPTS-38077, or against a
+scriptable agent. A test reaches the live element through ``user.find``; the tests that use
+``fake_agent`` script ``Run.list`` before loading.
 """
 
 import asyncio
@@ -536,6 +536,7 @@ async def test_load_ipts_38077_gives_one_row_per_sequence(user: User) -> None:
     await _load_ipts(selector, "38077")
 
     rows = _inner_grid(selector).options["rowData"]
+    assert len(rows) == len(IPTS_38077_GROUPS)
     assert {row["FirstRun"]: (row["Title"], row["Last"], row["Size"]) for row in rows} == IPTS_38077_GROUPS
     # The group of the runs outside a sequence is keyed by the integer -1, as by_pv returns it.
     assert all(type(row["FirstRun"]) is int for row in rows)

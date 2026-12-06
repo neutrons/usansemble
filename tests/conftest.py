@@ -26,6 +26,12 @@ def _config_path(monkeypatch):
 
 
 @pytest.fixture
+def recordings_directory() -> Path:
+    """The directory of the recordings of ONCat responses."""
+    return RECORDINGS_DIRECTORY
+
+
+@pytest.fixture
 def fake_agent(monkeypatch):
     """Patch pyoncatng's ``build_agent`` so widgets use a scriptable fake agent.
 
