@@ -1,13 +1,15 @@
 """Tests for the RunsSelector composite widget.
 
 ``RunsSelector`` packages pyoncatng's ``OncatLogin`` + ``IPTSRunGroupFrozenTable``. The tests
-use NiceGUI's in-process ``user`` simulation; the ``fake_agent`` fixture patches
+use NiceGUI's in-process ``user`` simulation. The ``recorded_agent`` fixture replays the recording of
+IPTS-38077; the ``fake_agent`` fixture patches
 ``pyoncatng.core.service.build_agent`` so the login card (and the table it feeds)
 run against a scriptable agent. A test reaches the live element through
 ``user.find`` and scripts ``Run.list`` before loading.
 """
 
 import asyncio
+from collections import Counter
 from types import SimpleNamespace
 
 import pytest
@@ -45,6 +47,28 @@ SAMPLE_RUN = {
 
 # The event NiceGUI sends when the user changes the selection; a Load sends empty args instead.
 USER_SELECTION = SimpleNamespace(args={"source": "rowClicked"})
+
+
+# The rows of the table after loading IPTS-38077 from its recording, by FirstRun: (Title, Last, Size).
+# The title is that of the earliest run of the group, and titles repeat across sequences.
+IPTS_38077_GROUPS = {
+    -1: ("Sample 16", 50483, 30),
+    50387: ("Empty Cell", 50391, 5),
+    50394: ("Empty Air", 50397, 4),
+    50400: ("UA1-Ca8mM", 50404, 5),
+    50407: ("UA2-Ca4mM", 50411, 5),
+    50414: ("UA3-pure", 50418, 5),
+    50421: ("UA4-K160mM", 50425, 5),
+    50428: ("UA5-K320mM", 50432, 5),
+    50435: ("UA1-Ca8mM", 50439, 5),
+    50442: ("UA2-Ca4mM", 50446, 5),
+    50449: ("UA3-pure", 50453, 5),
+    50456: ("UA4-K160mM", 50460, 5),
+    50463: ("UA5-K320mM", 50467, 5),
+    50470: ("UA1-Ca8mM", 50474, 5),
+    50477: ("UA2-Ca4mM", 50481, 5),
+    50484: ("UA3-pure", 50488, 5),
+}
 
 
 def _selector(user: User) -> RunsSelector:
@@ -93,6 +117,18 @@ async def _load(selector: RunsSelector, fake_agent, runs: list) -> None:
     fake_agent.run_result = runs
     selector.table._ipts_input.value = "38077"
     await selector.table._on_load()
+
+
+async def _load_ipts(selector: RunsSelector, number: str) -> None:
+    """Load an IPTS, which the ``recorded_agent`` answers from its recording."""
+    selector.table._ipts_input.value = number
+    await selector.table._on_load()
+
+
+def _group_indexes(selector: RunsSelector, *first_runs: int) -> list[int]:
+    """The ``_group_index`` of the groups that start at ``first_runs``, whatever the order of the rows."""
+    index = {row["FirstRun"]: row["_group_index"] for row in _inner_grid(selector).options["rowData"]}
+    return [index[first_run] for first_run in first_runs]
 
 
 _RUN_ITSELF = object()
@@ -411,24 +447,6 @@ async def test_load_shows_one_row_per_sequence(user: User, fake_agent) -> None:
     ]
 
 
-async def test_load_groups_runs_like_ipts_38077(user: User, fake_agent) -> None:
-    await user.open("/runs")
-    selector = _selector(user)
-
-    # Two runs outside a sequence (-1), a sequence of five starting at 50387, then two more
-    # runs outside a sequence, as in the recorded runs of IPTS-38077.
-    runs = [_run(n, "outside", first_run=-1) for n in (50385, 50386)]
-    runs += [_run(n, f"scan {n}", first_run=50387) for n in range(50387, 50392)]
-    runs += [_run(n, "outside", first_run=-1) for n in (50392, 50393)]
-    await _load(selector, fake_agent, runs)
-
-    rows = _inner_grid(selector).options["rowData"]
-    assert [(row["FirstRun"], row["Title"], row["Last"], row["Size"]) for row in rows] == [
-        (-1, "outside", 50393, 4),
-        (50387, "scan 50387", 50391, 5),
-    ]
-
-
 async def test_fetch_takes_every_run_of_the_selected_groups(user: User, fake_agent) -> None:
     await user.open("/runs")
     selector = _selector(user)
@@ -510,25 +528,58 @@ def test_fetch_sorts_on_the_table_key_column() -> None:
     assert ID_COLUMN not in [label for label, _ in PROCESSING_VARIABLES]
 
 
-async def test_fetched_sequences_share_a_role_in_the_role_table(user: User, fake_agent) -> None:
+@pytest.mark.usefixtures("recorded_agent")
+async def test_load_ipts_38077_gives_one_row_per_sequence(user: User) -> None:
+    await user.open("/runs")
+    selector = _selector(user)
+
+    await _load_ipts(selector, "38077")
+
+    rows = _inner_grid(selector).options["rowData"]
+    assert {row["FirstRun"]: (row["Title"], row["Last"], row["Size"]) for row in rows} == IPTS_38077_GROUPS
+    # The group of the runs outside a sequence is keyed by the integer -1, as by_pv returns it.
+    assert all(type(row["FirstRun"]) is int for row in rows)
+    assert sum(row["Size"] for row in rows) == 104
+
+
+@pytest.mark.usefixtures("recorded_agent")
+async def test_load_without_a_recording_shows_the_error(user: User) -> None:
+    await user.open("/runs")
+    selector = _selector(user)
+
+    await _load_ipts(selector, "99999")
+
+    await user.should_see("Could not load runs for IPTS-99999: No recording for")
+
+
+@pytest.mark.usefixtures("recorded_agent")
+async def test_fetched_groups_of_ipts_38077_share_a_role_in_the_role_table(user: User) -> None:
     # The page wires the role table to the grouping function of the selector's table.
     await user.open("/sequences")
     selector = _selector(user)
     role_table = next(iter(user.find(RoleCastTable).elements))
-    # Runs 1 and 2 are one sequence under different titles; run 3 has the title of run 1 in another sequence.
-    runs = [_run(3, "a", first_run=3), _run(2, "b", first_run=1), _run(1, "a", first_run=1)]
-    await _load(selector, fake_agent, runs)
-    _stub_group_selection(selector, 0, 1)
+    await _load_ipts(selector, "38077")
+    # The group of the runs outside a sequence is not selected, as users never select it.
+    _stub_group_selection(selector, *_group_indexes(selector, 50484, 50477, 50394))
     await selector._on_selection_change(USER_SELECTION)
     await selector._on_fetch()
 
-    assert [(row["ID"], row["Group"]) for row in role_table.table.options["rowData"]] == [(3, 3), (2, 1), (1, 1)]
+    rows = role_table.table.options["rowData"]
+    assert Counter(row["Group"] for row in rows) == {50484: 5, 50477: 5, 50394: 4}
 
-    async def _selected_rows():
-        return [{"ID": 1, "Name": "a"}]
+    async def _assign(group: int, role: MeasurementType) -> None:
+        run = next(row for row in role_table.table.options["rowData"] if row["Group"] == group)
 
-    role_table.table.get_selected_rows = _selected_rows
-    await role_table._on_assign(MeasurementType.BACKGROUND)
+        async def _selected_rows():
+            return [{"ID": run["ID"], "Name": run["Name"]}]
 
-    roles = {row["ID"]: row["_role"] for row in role_table.table.options["rowData"]}
-    assert roles == {3: "sample", 2: "background", 1: "background"}
+        role_table.table.get_selected_rows = _selected_rows
+        await role_table._on_assign(role)
+
+    await _assign(50477, MeasurementType.BACKGROUND)
+    await _assign(50394, MeasurementType.EMPTY_CELL)
+
+    # The role table replaces its rows on every assignment, so read them again.
+    rows = role_table.table.options["rowData"]
+    roles = {group: {row["_role"] for row in rows if row["Group"] == group} for group in (50484, 50477, 50394)}
+    assert roles == {50484: {"sample"}, 50477: {"background"}, 50394: {"empty_cell"}}
