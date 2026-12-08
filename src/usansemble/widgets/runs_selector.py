@@ -18,8 +18,8 @@ A **Fetch Runs** button below the table captures the runs of the selected groups
 sorted by decreasing run number before being stored, the order in which ONCat lists the runs.
 Consumers read them through :attr:`RunsSelector.fetched_runs` or subscribe with
 :meth:`RunsSelector.on_runs_fetched`. Every group can be fetched, including the groups ``None``,
-``0`` and ``-1`` that gather the runs outside any sequence. A **Clear Selection** button
-beside the fetch button deselects all highlighted rows. Both buttons are enabled only while the
+``0`` and ``-1`` that gather the runs outside any sequence. The table card can be resized by dragging
+its bottom-right corner. A **Clear Selection** button beside the fetch button deselects all highlighted rows. Both buttons are enabled only while the
 table holds a selection; clearing the selection or loading another IPTS disables them again.
 """
 
@@ -62,6 +62,11 @@ SUMMARY_COLUMNS = (
     ("Last", max_id()),
     ("Size", len),
 )
+
+# CSS that lets the user drag the bottom-right corner of the table card to resize it. The grids
+# inside follow the card. ``max-width`` keeps the card within its parent, and ``min-width`` and
+# ``min-height`` keep it usable.
+RESIZABLE_STYLE = "resize: both; overflow: auto; max-width: 100%; min-width: 480px; min-height: 300px"
 
 # Gesture cheat-sheet captioning the table. The gestures come from AG Grid's multi-row
 # selection, and Ctrl/Cmd are both named because AG Grid treats Cmd as Ctrl on macOS.
@@ -208,7 +213,7 @@ class RunsSelector(ui.column):
                     summary_columns=SUMMARY_COLUMNS,
                 )
                 .classes("w-full")
-                .style(f"height: {self._table_height}")
+                .style(f"height: {self._table_height}; {RESIZABLE_STYLE}")
             )
             self._add_selection_help()
             self._add_fetch_button()

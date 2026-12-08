@@ -14,10 +14,14 @@ from usansemble.widgets.role_cast_table import RoleCastTable
 from usansemble.widgets.runs_selector import RunsSelector
 
 
+# Width cap of the page. It leaves room for the group table and the run view side by side.
+PAGE_MAX_WIDTH = "1480px"
+
+
 @ui.page("/")
 def index() -> None:
     """The landing page: a titled RunsSelector feeding a RoleCastTable."""
-    with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1000px"):
+    with ui.column().classes("q-pa-md").style(f"width: 100%; max-width: {PAGE_MAX_WIDTH}"):
         ui.label("usansemble").classes("text-h5")
         ui.markdown(
             "Sign in to ONCat, then enter an IPTS number (e.g. **38077**) and click "
