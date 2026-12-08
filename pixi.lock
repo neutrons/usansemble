@@ -220,7 +220,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/webencodings-0.6.1-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/wsproto-1.3.2-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
-      - conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.8.0-pyh4616a5c_0.conda
+      - conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.9.0-pyh4616a5c_0.conda
       - conda: https://conda.anaconda.org/oncat/noarch/pyoncat-2.8-pyh4616a5c_0.conda
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl
@@ -425,7 +425,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/yarl-1.25.1-py314haf53d71_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.6.0-hc9dc16f_0.conda
-      - conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.8.0-pyh4616a5c_0.conda
+      - conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.9.0-pyh4616a5c_0.conda
       - conda: https://conda.anaconda.org/oncat/noarch/pyoncat-2.8-pyh4616a5c_0.conda
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl
@@ -728,7 +728,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/widgetsnbextension-4.0.16-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/wsproto-1.3.2-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
-      - conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.8.0-pyh4616a5c_0.conda
+      - conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.9.0-pyh4616a5c_0.conda
       - conda: https://conda.anaconda.org/oncat/noarch/pyoncat-2.8-pyh4616a5c_0.conda
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/f2/58/bc8954bda5fcda97bd7c19be11b85f91973d67a706ed4a3aec33e7de22db/jaraco_context-6.1.2-py3-none-any.whl
@@ -1014,7 +1014,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zeromq-4.3.5-h6eb0046_12.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.6.0-hc9dc16f_0.conda
-      - conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.8.0-pyh4616a5c_0.conda
+      - conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.9.0-pyh4616a5c_0.conda
       - conda: https://conda.anaconda.org/oncat/noarch/pyoncat-2.8-pyh4616a5c_0.conda
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/f2/58/bc8954bda5fcda97bd7c19be11b85f91973d67a706ed4a3aec33e7de22db/jaraco_context-6.1.2-py3-none-any.whl
@@ -7490,9 +7490,9 @@ packages:
     - zstd >=1.6.0,<1.7.0a0
   size: 388749
   timestamp: 1795494333013
-- conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.8.0-pyh4616a5c_0.conda
-  sha256: 5700a576b4ae83cecf1d30feedde54e8855595c94e1bddf862475bebe024c273
-  md5: c5f43c16fabd6e19b1baf0879df95c57
+- conda: https://conda.anaconda.org/neutrons/label/main/noarch/pyoncatng-0.9.0-pyh4616a5c_0.conda
+  sha256: e0bc4a977083e69d40862bbdebed44d66e0508327357dfbf02c561b0bc84cb03
+  md5: fd6584944dffe39a2fc2512c21d990cf
   depends:
   - python >=3.12.0,<3.15
   - python *
@@ -7502,8 +7502,8 @@ packages:
   - argcomplete
   - oauthlib
   - requests-oauthlib
-  size: 48884
-  timestamp: 1796433902422
+  size: 51793
+  timestamp: 1796680540572
 - conda: https://conda.anaconda.org/oncat/noarch/pyoncat-2.8-pyh4616a5c_0.conda
   sha256: 62d893d655de6249aa6693cbcc021bbdd916e8be54ae5ca3cee4a18c77e1b8a6
   md5: 27ce8b8f4daf82cceb54cc325a604376
