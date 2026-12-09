@@ -36,64 +36,19 @@ from usansemble.role_cast import (
     FIRST_RUN_COLUMN,
     NAME_COLUMN,
     ROLE_COLUMN,
-    ROLE_VALUE_KEY,
     THICKNESS_COLUMN,
     TITLE_COLUMN,
     TRANSMISSION_COLUMN,
     GroupAssignment,
     RoleCast,
 )
+from usansemble.widgets.role_styles import ROLE_CSS, ROW_CLASS, build_row_class_rules
 
 COLUMNS = (FIRST_RUN_COLUMN, TITLE_COLUMN, NAME_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
 
 # Relative column widths. Titles and names are long (a USANS title), so these two columns
 # take most of the width; every other column gets a weight of 1.
 COLUMN_FLEX = {TITLE_COLUMN: 2, NAME_COLUMN: 2}
-
-# CSS classes: one on every row of this table, so the styles below cannot reach
-# another grid, and one per role, set by ``rowClassRules``.
-ROW_CLASS = "usansemble-role-row"
-ROLE_ROW_CLASSES = {
-    MeasurementType.SAMPLE: "usansemble-role-sample",
-    MeasurementType.BACKGROUND: "usansemble-role-background",
-    MeasurementType.EMPTY_CELL: "usansemble-role-empty-cell",
-}
-ROLE_ROW_COLORS = {
-    MeasurementType.SAMPLE: "#ffffff",
-    MeasurementType.BACKGROUND: "#fff8e1",  # pale amber
-    MeasurementType.EMPTY_CELL: "#e8f5e9",  # light green
-}
-# AG Grid draws the selection as a translucent layer over the row (a ``::before``
-# pseudo-element), so the role color shows through it. The theme's layer is too
-# faint over a colored row, so a stronger one is used on this table's rows.
-SELECTED_ROW_COLOR = "rgba(25, 118, 210, 0.3)"
-
-
-def build_row_class_rules() -> dict[str, str]:
-    """Build the AG Grid ``rowClassRules`` giving each row its role class.
-
-    NiceGUI turns an options key prefixed with ":" into a real JS function,
-    here the rule deciding whether a row gets the class named by the key.
-    """
-    return {
-        f":{css_class}": f"(params) => params.data?.{ROLE_VALUE_KEY} === {json.dumps(role.value)}"
-        for role, css_class in ROLE_ROW_CLASSES.items()
-    }
-
-
-# Sample rows are set to white explicitly, rather than left to the theme, which
-# may shade alternate rows; ``!important`` makes the role colors win over the
-# theme's row background.
-ROLE_CSS = "\n".join(
-    [
-        f".ag-row.{ROW_CLASS}.{ROLE_ROW_CLASSES[role]} {{ background-color: {color} !important; }}"
-        for role, color in ROLE_ROW_COLORS.items()
-    ]
-    + [
-        f".ag-row.{ROW_CLASS}.ag-row-selected::before {{ "
-        f"background-color: {SELECTED_ROW_COLOR} !important; background-image: none !important; }}"
-    ]
-)
 
 # One button per role, in the order they are laid out.
 SAMPLE_BUTTON_LABEL = "Set as Sample"

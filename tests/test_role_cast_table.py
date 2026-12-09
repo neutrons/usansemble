@@ -20,14 +20,11 @@ from usansemble.widgets.role_cast_table import (
     EMPTY_CELL_BUTTON_LABEL,
     REMOVE_BUTTON_LABEL,
     REMOVED_MESSAGE,
-    ROLE_CSS,
-    ROLE_ROW_CLASSES,
-    ROLE_ROW_COLORS,
-    ROW_CLASS,
     SAMPLE_BUTTON_LABEL,
     SKIPPED_MESSAGE,
     RoleCastTable,
 )
+from usansemble.widgets.role_styles import ROLE_ROW_CLASSES, ROW_CLASS
 
 
 def _widget(user: User) -> RoleCastTable:
@@ -439,27 +436,6 @@ async def test_row_class_rules_survive_a_redraw(user: User) -> None:
     assert widget.table.options["rowClassRules"] == rules
     assert widget.table.options["rowClass"] == ROW_CLASS
     assert widget.table.options["rowData"][0]["_role"] == "background"
-
-
-def test_role_css_colors_each_role() -> None:
-    assert ROLE_ROW_COLORS == {
-        MeasurementType.SAMPLE: "#ffffff",
-        MeasurementType.BACKGROUND: "#fff8e1",
-        MeasurementType.EMPTY_CELL: "#e8f5e9",
-    }
-    for role, css_class in ROLE_ROW_CLASSES.items():
-        # !important wins over the theme's row background, including odd-row shading.
-        assert (
-            f".ag-row.{ROW_CLASS}.{css_class} {{ background-color: {ROLE_ROW_COLORS[role]} !important; }}" in ROLE_CSS
-        )
-
-
-def test_role_css_keeps_selected_rows_visible() -> None:
-    # The selection layer is drawn over the role color, scoped to this table.
-    rule = next(line for line in ROLE_CSS.splitlines() if "ag-row-selected" in line)
-    assert rule.startswith(f".ag-row.{ROW_CLASS}.ag-row-selected::before {{")
-    assert "background-color: rgba(" in rule
-    assert "!important" in rule
 
 
 async def test_title_and_name_columns_take_most_of_the_width(user: User) -> None:
