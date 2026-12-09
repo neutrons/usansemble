@@ -30,6 +30,9 @@ TITLE_COLUMN = "Title"
 # It must match ``runs_selector.FIRST_RUN_COLUMN``, which a test checks.
 FIRST_RUN_COLUMN = "FirstRun"
 
+# The key of the flag that tells that a run is left out, in the rows emitted by :meth:`RoleCast.run_rows`.
+EXCLUDED_COLUMN = "Excluded"
+
 # Keys of the rows emitted by :meth:`RoleCast.group_rows`. ``ROLE_VALUE_KEY`` has
 # no matching grid column: it carries the raw enum value for the row-coloring
 # rules, which then do not depend on the display label.
@@ -47,15 +50,23 @@ DEFAULT_IGNORED_KEYS = frozenset({None, 0, -1})
 DEFAULT_THICKNESS = 0.1
 DEFAULT_TRANSMISSION = 1.0
 
+# The messages of the errors that a rejected edit raises, which the widget shows as they are.
+THICKNESS_ERROR = "Thickness must be a number greater than 0."
+TRANSMISSION_ERROR = "Transmission must be a number greater than 0 and at most 1."
+EMPTY_CELL_ERROR = "An empty cell has no thickness and always has a transmission of 1."
+LAST_INCLUDED_RUN_ERROR = "A group needs at least one included run. To leave it out, remove the group."
+
 
 @dataclass
 class RunRecord:
     """A run of a group: the row that ONCat returned for it, as fetched.
 
-    ``row`` is a deep copy of the fetched row, and it is never changed.
+    ``row`` is a deep copy of the fetched row, and it is never changed. ``excluded`` tells that the user left the
+    run out of the reduction.
     """
 
     row: Row
+    excluded: bool = False
 
     @property
     def run_number(self) -> int:
@@ -69,7 +80,8 @@ class GroupAssignment:
 
     ``key`` is the key that the grouping function gives the runs of the group. ``title`` is the title of the
     earliest run of the group and never changes. ``name`` starts as the title. ``runs`` are the runs of the group,
-    by decreasing run number.
+    by decreasing run number. ``thickness`` and ``transmission`` are the values the user entered; the copies
+    that :attr:`RoleCast.assignments` returns show the values that apply to the role of the group instead.
     """
 
     key: Hashable
@@ -77,7 +89,7 @@ class GroupAssignment:
     name: str
     runs: list[RunRecord] = field(default_factory=list)
     role: MeasurementType = MeasurementType.SAMPLE
-    thickness: float = DEFAULT_THICKNESS
+    thickness: float | None = DEFAULT_THICKNESS
     transmission: float = DEFAULT_TRANSMISSION
 
 
@@ -98,6 +110,29 @@ def _row_name(row: Row) -> str:
     title = row.get(TITLE_COLUMN)
     name = "" if title is None else str(title)
     return name if name.strip() else ""
+
+
+def _parse_number(value: object) -> float:
+    """The finite number that ``value`` holds, as a float without rounding.
+
+    Raises
+    ------
+    ValueError
+        If ``value`` is not a number or numeric text, or is ``NaN`` or infinite.
+    """
+    if value is None or isinstance(value, bool):
+        raise ValueError(value)
+    number = float(value.strip() if isinstance(value, str) else value)
+    if not math.isfinite(number):
+        raise ValueError(value)
+    return number
+
+
+def _displayed(group: GroupAssignment) -> GroupAssignment:
+    """``group`` with the thickness and transmission that apply to its role: an empty cell has no thickness."""
+    if group.role is MeasurementType.EMPTY_CELL:
+        group.thickness, group.transmission = None, 1.0
+    return group
 
 
 def _sort_key(key: Hashable) -> tuple[int, float, str]:
@@ -140,8 +175,8 @@ class RoleCast:
 
     @property
     def assignments(self) -> list[GroupAssignment]:
-        """Deep copies of the group assignments, by decreasing key."""
-        return copy.deepcopy(list(self._groups.values()))
+        """Deep copies of the group assignments, by decreasing key, with the values that apply to each role."""
+        return [_displayed(group) for group in copy.deepcopy(list(self._groups.values()))]
 
     def add_runs(self, rows: Sequence[Row]) -> AddedRuns:
         """Add the groups of ``rows`` that are not in the cast yet.
@@ -231,9 +266,115 @@ class RoleCast:
                 TITLE_COLUMN: group.title,
                 NAME_COLUMN: group.name,
                 ROLE_COLUMN: ROLE_LABELS[group.role],
-                THICKNESS_COLUMN: group.thickness,
-                TRANSMISSION_COLUMN: group.transmission,
+                THICKNESS_COLUMN: shown.thickness,
+                TRANSMISSION_COLUMN: shown.transmission,
                 ROLE_VALUE_KEY: group.role.value,
             }
-            for group in self._groups.values()
+            for group, shown in ((group, _displayed(copy.copy(group))) for group in self._groups.values())
         ]
+
+    def run_rows(self, keys: Iterable[Hashable]) -> list[Row]:
+        """The runs of the groups with the given keys, as grid rows.
+
+        The groups follow the order of the cast, and the runs of a group follow decreasing run number. Each row is
+        a copy of the fetched row with the ``Excluded`` flag and the hidden role value of its group added.
+
+        Raises
+        ------
+        KeyError
+            If a key is not present.
+        """
+        return [
+            {**copy.deepcopy(run.row), EXCLUDED_COLUMN: run.excluded, ROLE_VALUE_KEY: group.role.value}
+            for group in self._lookup(keys)
+            for run in group.runs
+        ]
+
+    def set_name(self, key: Hashable, text: str | None) -> bool:
+        """Set the name of a group to ``text`` without the spaces around it.
+
+        An empty name, or one of only spaces, sets the title of the group.
+
+        Returns
+        -------
+        bool
+            Whether another group has the same name, which is allowed.
+
+        Raises
+        ------
+        KeyError
+            If the key is not present.
+        """
+        group = self._groups[key]
+        group.name = (text or "").strip() or group.title
+        return any(other.name == group.name for other in self._groups.values() if other is not group)
+
+    def set_thickness(self, key: Hashable, value: object) -> None:
+        """Set the thickness of a group, in cm, to a finite number greater than 0.
+
+        Raises
+        ------
+        KeyError
+            If the key is not present.
+        ValueError
+            If the value is not a finite number greater than 0, or the group is an empty cell. The thickness
+            is unchanged.
+        """
+        group = self._editable_group(key)
+        try:
+            number = _parse_number(value)
+        except ValueError:
+            raise ValueError(THICKNESS_ERROR) from None
+        if number <= 0:
+            raise ValueError(THICKNESS_ERROR)
+        group.thickness = number
+
+    def set_transmission(self, key: Hashable, value: object) -> None:
+        """Set the transmission of a group to a finite number greater than 0 and at most 1.
+
+        Raises
+        ------
+        KeyError
+            If the key is not present.
+        ValueError
+            If the value is not a finite number in that range, or the group is an empty cell. The transmission
+            is unchanged.
+        """
+        group = self._editable_group(key)
+        try:
+            number = _parse_number(value)
+        except ValueError:
+            raise ValueError(TRANSMISSION_ERROR) from None
+        if not 0 < number <= 1:
+            raise ValueError(TRANSMISSION_ERROR)
+        group.transmission = number
+
+    def _editable_group(self, key: Hashable) -> GroupAssignment:
+        """The group with the given key, if the user may enter its thickness and transmission.
+
+        An empty cell has no thickness and always has a transmission of 1.
+        """
+        group = self._groups[key]
+        if group.role is MeasurementType.EMPTY_CELL:
+            raise ValueError(EMPTY_CELL_ERROR)
+        return group
+
+    def set_excluded(self, run_number: int, excluded: bool) -> None:
+        """Leave a run out of the reduction, or include it again.
+
+        Raises
+        ------
+        KeyError
+            If no group has the run.
+        ValueError
+            If the run is the last included run of its group. The flag is unchanged.
+        """
+        run_number = int(run_number)
+        for group in self._groups.values():
+            for run in group.runs:
+                if run.run_number == run_number:
+                    if excluded and all(other.excluded for other in group.runs if other is not run):
+                        raise ValueError(LAST_INCLUDED_RUN_ERROR)
+                    run.excluded = excluded
+                    return
+        raise KeyError(run_number)

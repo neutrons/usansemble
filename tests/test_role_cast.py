@@ -9,7 +9,15 @@ from pyoncatng import by_pv
 
 from usansemble import role_cast
 from usansemble.enums import MeasurementType
-from usansemble.role_cast import DEFAULT_IGNORED_KEYS, AddedRuns, RoleCast
+from usansemble.role_cast import (
+    DEFAULT_IGNORED_KEYS,
+    EMPTY_CELL_ERROR,
+    LAST_INCLUDED_RUN_ERROR,
+    THICKNESS_ERROR,
+    TRANSMISSION_ERROR,
+    AddedRuns,
+    RoleCast,
+)
 from usansemble.widgets import runs_selector
 
 _RUN_ITSELF = object()
@@ -354,7 +362,7 @@ def test_group_rows_project_the_groups() -> None:
             "Title": "title 1",
             "Name": "title 1",
             "Role": "empty cell",
-            "Thickness": 0.1,
+            "Thickness": None,
             "Transmission": 1.0,
             "_role": "empty_cell",
         },
@@ -365,3 +373,230 @@ def test_group_rows_are_copies() -> None:
     cast = _cast(1)
     cast.group_rows()[0]["_role"] = "background"
     assert cast.group_rows()[0]["_role"] == "sample"
+
+
+def _values(cast: RoleCast, key) -> tuple:
+    group = next(group for group in cast.assignments if group.key == key)
+    return group.name, group.thickness, group.transmission
+
+
+@pytest.mark.parametrize("value", [0.3, 1, "0.25", " 2 ", "1e-3", 1e6])
+def test_set_thickness_accepts_a_finite_number_above_zero(value) -> None:
+    cast = _cast(1)
+    cast.set_thickness(1, value)
+    assert _values(cast, 1)[1] == float(value)
+
+
+@pytest.mark.parametrize(
+    "value", [0, 0.0, -1, "-0.5", float("nan"), float("inf"), "inf", "nan", "", " ", "abc", None, True]
+)
+def test_set_thickness_rejects_anything_else_and_keeps_the_value(value) -> None:
+    cast = _cast(1)
+    cast.set_thickness(1, 0.4)
+
+    with pytest.raises(ValueError, match=THICKNESS_ERROR):
+        cast.set_thickness(1, value)
+
+    assert _values(cast, 1)[1] == 0.4
+
+
+def test_set_thickness_keeps_the_value_as_typed() -> None:
+    cast = _cast(1)
+    cast.set_thickness(1, "0.123456789012")
+    assert _values(cast, 1)[1] == 0.123456789012
+
+
+@pytest.mark.parametrize("value", [0.5, 1, 1.0, "0.9", 1e-6])
+def test_set_transmission_accepts_a_number_above_zero_and_at_most_one(value) -> None:
+    cast = _cast(1)
+    cast.set_transmission(1, value)
+    assert _values(cast, 1)[2] == float(value)
+
+
+@pytest.mark.parametrize("value", [0, -0.1, 1.0000001, 1.5, 2, float("nan"), float("inf"), "", "abc", None, False])
+def test_set_transmission_rejects_anything_else_and_keeps_the_value(value) -> None:
+    cast = _cast(1)
+    cast.set_transmission(1, 0.8)
+
+    with pytest.raises(ValueError, match=TRANSMISSION_ERROR):
+        cast.set_transmission(1, value)
+
+    assert _values(cast, 1)[2] == 0.8
+
+
+def test_set_thickness_and_transmission_of_an_unknown_group_raise_key_error() -> None:
+    cast = _cast(1)
+    with pytest.raises(KeyError):
+        cast.set_thickness(2, 0.3)
+    with pytest.raises(KeyError):
+        cast.set_transmission(2, 0.3)
+
+
+@pytest.mark.parametrize("role", [MeasurementType.SAMPLE, MeasurementType.BACKGROUND])
+def test_sample_and_background_have_the_same_defaults_and_are_editable(role) -> None:
+    cast = _cast(1)
+    cast.assign([1], role)
+
+    assert _values(cast, 1)[1:] == (0.1, 1.0)
+    cast.set_thickness(1, 0.2)
+    cast.set_transmission(1, 0.7)
+    assert _values(cast, 1)[1:] == (0.2, 0.7)
+
+
+def test_an_empty_cell_refuses_thickness_and_transmission_and_keeps_them() -> None:
+    cast = _cast(1)
+    cast.set_thickness(1, 0.3)
+    cast.set_transmission(1, 0.6)
+    cast.assign([1], MeasurementType.EMPTY_CELL)
+
+    with pytest.raises(ValueError, match=EMPTY_CELL_ERROR):
+        cast.set_thickness(1, 0.2)
+    with pytest.raises(ValueError, match=EMPTY_CELL_ERROR):
+        cast.set_transmission(1, 0.5)
+
+    cast.assign([1], MeasurementType.SAMPLE)
+    assert _values(cast, 1)[1:] == (0.3, 0.6)
+
+
+def test_an_empty_cell_shows_no_thickness_and_a_transmission_of_one() -> None:
+    cast = _cast(1, 2)
+    cast.set_thickness(1, 0.3)
+    cast.set_transmission(1, 0.6)
+    cast.assign([1], MeasurementType.EMPTY_CELL)
+
+    shown = {row["FirstRun"]: (row["Thickness"], row["Transmission"]) for row in cast.group_rows()}
+    assert shown == {2: (0.1, 1.0), 1: (None, 1.0)}
+    assert _values(cast, 1)[1:] == (None, 1.0)
+    # The model keeps what the user entered: returning to a sample restores it.
+    cast.assign([1], MeasurementType.BACKGROUND)
+    assert _values(cast, 1)[1:] == (0.3, 0.6)
+    assert {row["FirstRun"]: (row["Thickness"], row["Transmission"]) for row in cast.group_rows()}[1] == (0.3, 0.6)
+
+
+def test_set_name_trims_the_text() -> None:
+    cast = _cast(1)
+    assert cast.set_name(1, "  my sample \t") is False
+    assert _values(cast, 1)[0] == "my sample"
+
+
+@pytest.mark.parametrize("text", ["", "   ", None])
+def test_an_empty_name_returns_to_the_title(text) -> None:
+    cast = _cast(1)
+    cast.set_name(1, "other")
+
+    cast.set_name(1, text)
+
+    assert _values(cast, 1)[0] == "title 1"
+
+
+def test_set_name_reports_a_name_shared_with_another_group_and_accepts_it() -> None:
+    cast = _cast(1, 2)
+
+    assert cast.set_name(2, "shared") is False
+    assert cast.set_name(1, " shared ") is True
+
+    assert [group.name for group in cast.assignments] == ["shared", "shared"]
+
+
+def test_set_name_back_to_a_title_shared_by_two_groups_reports_it() -> None:
+    cast = RoleCast(by_pv("FirstRun"))
+    cast.add_runs([_row(1, "same"), _row(2, "same")])
+    assert cast.set_name(1, "") is True
+
+
+def test_set_name_of_an_unknown_group_raises_key_error() -> None:
+    with pytest.raises(KeyError):
+        _cast(1).set_name(2, "x")
+
+
+def test_set_excluded_flags_the_run_and_includes_it_again() -> None:
+    cast = _sequences()
+
+    cast.set_excluded(11, True)
+    assert [(run.run_number, run.excluded) for run in cast.assignments[2].runs] == [
+        (12, False),
+        (11, True),
+        (10, False),
+    ]
+
+    cast.set_excluded("11", False)
+    assert not any(run.excluded for group in cast.assignments for run in group.runs)
+
+
+def test_set_excluded_is_idempotent() -> None:
+    cast = _sequences()
+    cast.set_excluded(11, True)
+    cast.set_excluded(11, True)
+    assert sum(run.excluded for group in cast.assignments for run in group.runs) == 1
+
+
+def test_the_last_included_run_of_a_group_cannot_be_excluded() -> None:
+    cast = _sequences()
+    cast.set_excluded(10, True)
+    cast.set_excluded(11, True)
+
+    with pytest.raises(ValueError, match=LAST_INCLUDED_RUN_ERROR):
+        cast.set_excluded(12, True)
+
+    assert [run.excluded for run in cast.assignments[2].runs] == [False, True, True]
+
+
+def test_a_group_of_one_run_cannot_exclude_it() -> None:
+    cast = _cast(1)
+    with pytest.raises(ValueError, match=LAST_INCLUDED_RUN_ERROR):
+        cast.set_excluded(1, True)
+
+
+def test_the_last_included_run_rule_is_per_group() -> None:
+    cast = _sequences()
+    for run_number in (10, 11):
+        cast.set_excluded(run_number, True)
+    cast.set_excluded(20, True)
+    assert [run.excluded for run in cast.assignments[1].runs] == [False, False, True]
+
+
+def test_set_excluded_of_an_unknown_run_raises_key_error() -> None:
+    with pytest.raises(KeyError, match="99"):
+        _sequences().set_excluded(99, True)
+
+
+def test_excluded_runs_are_in_the_assignment_copies_only_as_flags() -> None:
+    cast = _sequences()
+    cast.set_excluded(11, True)
+    cast.assignments[2].runs[1].excluded = False
+    assert cast.assignments[2].runs[1].excluded is True
+
+
+def test_run_rows_list_the_runs_of_the_given_groups_in_the_order_of_the_cast() -> None:
+    cast = _sequences()
+    cast.assign([20], MeasurementType.BACKGROUND)
+    cast.set_excluded(21, True)
+
+    rows = cast.run_rows([10, 20])
+
+    assert [(row["ID"], row["Excluded"], row["_role"]) for row in rows] == [
+        (22, False, "background"),
+        (21, True, "background"),
+        (20, False, "background"),
+        (12, False, "sample"),
+        (11, False, "sample"),
+        (10, False, "sample"),
+    ]
+    assert rows[0] == {**_row(22, title="empty", first_run=20), "Excluded": False, "_role": "background"}
+
+
+def test_run_rows_of_nothing_is_empty_and_of_an_unknown_group_raises() -> None:
+    cast = _sequences()
+    assert cast.run_rows([]) == []
+    with pytest.raises(KeyError):
+        cast.run_rows([10, 99])
+
+
+def test_run_rows_are_copies_and_the_fetched_rows_stay_clean() -> None:
+    cast = _sequences()
+    cast.run_rows([10])[0]["Title"] = "changed"
+    cast.run_rows([10])[0]["Excluded"] = True
+
+    assert cast.assignments[2].runs[0].row == _row(12, title="cure", first_run=10)
+    assert cast.run_rows([10])[0]["Title"] == "cure"
+    assert cast.run_rows([10])[0]["Excluded"] is False
