@@ -13,8 +13,8 @@ from nicegui import ui
 from usansemble.widgets.role_cast_table import RoleCastTable
 from usansemble.widgets.runs_selector import RunsSelector
 
-
-# Width cap of the page. It leaves room for the group table and the run view side by side.
+# Width cap of the page. It leaves room for the group grid and the run grid side by side, in the table of
+# sequences and in the role table.
 PAGE_MAX_WIDTH = "1480px"
 
 
@@ -27,13 +27,13 @@ def index() -> None:
             "Sign in to ONCat, then enter an IPTS number (e.g. **38077**) and click "
             "**Load** to fetch its USANS runs, shown one row per sequence. Use the "
             "table's selection gestures to choose sequences, then click **Fetch "
-            "Runs** to add every run of those sequences to the role table below. A new "
-            "run starts as a sample, or with the role of the "
-            "runs already there from the same sequence: select runs in the role table "
-            "and click **Set as Background** or **Set as Empty Cell** to reassign "
-            "them, or **Set as Sample** to reassign them back. Each of these "
-            "buttons reassigns every run of the sequence of a selected run. "
-            "**Remove Runs** removes only the selected runs. "
+            "Runs** to add those sequences to the role table below, one row per "
+            "sequence. A new sequence starts as a sample. Select sequences in the "
+            "role table to see their runs beside it, then click **Set as "
+            "Background**, **Set as Empty Cell** or **Set as Sample** to assign "
+            "their role. Double-click a Name, Thickness or Transmission to edit it, "
+            "and tick **Excluded** to leave a run out of its sequence. "
+            "**Remove Groups** removes the selected sequences. "
             "Exporting a `usansred` configuration will come next."
         )
         selector = RunsSelector(facility="SNS", instrument="USANS")
