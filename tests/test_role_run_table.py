@@ -11,7 +11,7 @@ from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR, TIMEST
 
 from usansemble.widgets.role_run_table import (
     DEFAULT_WIDTH,
-    GROUP_COLUMNS,
+    GROUP_IDENTIFYING_COLUMNS,
     RUN_WIDTHS,
     RoleRunTable,
     build_run_column_defs,
@@ -21,11 +21,11 @@ COLUMNS = ["ID", "FirstRun", "Title", "Start Time", "Total Counts"]
 
 
 def _columns(columns=COLUMNS) -> dict[str, dict]:
-    return {column["field"]: column for column in build_run_column_defs(columns, "ID", GROUP_COLUMNS)}
+    return {column["field"]: column for column in build_run_column_defs(columns, "ID", GROUP_IDENTIFYING_COLUMNS)}
 
 
 def test_excluded_is_the_second_column() -> None:
-    defs = build_run_column_defs(COLUMNS, "ID", GROUP_COLUMNS)
+    defs = build_run_column_defs(COLUMNS, "ID", GROUP_IDENTIFYING_COLUMNS)
     assert [column["field"] for column in defs] == ["ID", "Excluded", "FirstRun", "Title", "Start Time", "Total Counts"]
 
 
@@ -36,7 +36,7 @@ def test_the_key_column_comes_first_wherever_it_is_given() -> None:
 
 def test_excluded_must_not_be_given() -> None:
     with pytest.raises(ValueError, match="Excluded"):
-        build_run_column_defs(["ID", "Excluded"], "ID", GROUP_COLUMNS)
+        build_run_column_defs(["ID", "Excluded"], "ID", GROUP_IDENTIFYING_COLUMNS)
 
 
 def test_excluded_shows_an_editable_checkbox() -> None:
