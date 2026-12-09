@@ -96,7 +96,7 @@ class RoleRunTable(ui.column):
     ) -> None:
         defs = build_run_column_defs(columns, key_column, group_columns)
         super().__init__()
-        self.classes("w-full")
+        self.classes("w-full").style(f"height: {table_height}")
         self._key_column = key_column
         self._group_columns = tuple(group_columns)
         self._group_columns_visible = False
@@ -104,7 +104,7 @@ class RoleRunTable(ui.column):
             self._table = (
                 RunTable(columns=[column["field"] for column in defs], key_column=key_column, rows=[])
                 .classes("w-full")
-                .style(f"height: {table_height}")
+                .style("height: 100%")
             )
         self._configure_grid(defs)
 

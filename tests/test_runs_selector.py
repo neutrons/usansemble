@@ -564,23 +564,36 @@ async def test_fetched_groups_of_ipts_38077_share_a_role_in_the_role_table(user:
     await selector._on_selection_change(USER_SELECTION)
     await selector._on_fetch()
 
-    rows = role_table.table.options["rowData"]
+    rows = role_table.group_table.grid.options["rowData"]
     assert [row["FirstRun"] for row in rows] == [50484, 50477, 50394]
     # The cast holds every fetched run in its group.
     assert {a.key: len(a.runs) for a in role_table.assignments} == {50484: 5, 50477: 5, 50394: 4}
 
     async def _assign(group: int, role: MeasurementType) -> None:
-        run = next(row for row in role_table.table.options["rowData"] if row["FirstRun"] == group)
+        run = next(row for row in role_table.group_table.grid.options["rowData"] if row["FirstRun"] == group)
 
         async def _selected_rows():
             return [{"FirstRun": run["FirstRun"], "Name": run["Name"]}]
 
-        role_table.table.get_selected_rows = _selected_rows
+        role_table.group_table.grid.get_selected_rows = _selected_rows
         await role_table._on_assign(role)
 
     await _assign(50477, MeasurementType.BACKGROUND)
     await _assign(50394, MeasurementType.EMPTY_CELL)
 
     # The role table replaces its rows on every assignment, so read them again.
-    roles = {row["FirstRun"]: row["_role"] for row in role_table.table.options["rowData"]}
+    roles = {row["FirstRun"]: row["_role"] for row in role_table.group_table.grid.options["rowData"]}
     assert roles == {50484: "sample", 50477: "background", 50394: "empty_cell"}
+
+    # Selecting a group in the role table shows its runs in the run view.
+    async def _select(*groups: int) -> None:
+        async def _selected_rows():
+            return [{"FirstRun": group} for group in groups]
+
+        role_table.group_table.grid.get_selected_rows = _selected_rows
+        await role_table._on_selection_change()
+
+    await _select(50477)
+    assert sorted(row["ID"] for row in role_table.run_table.grid.options["rowData"]) == list(range(50477, 50482))
+    await _select(50477, 50394)
+    assert len(role_table.run_table.grid.options["rowData"]) == 9

@@ -13,7 +13,8 @@ from nicegui import ui
 from usansemble.widgets.role_cast_table import RoleCastTable
 from usansemble.widgets.runs_selector import RunsSelector
 
-# Width cap of the page. It leaves room for the group table and the run view side by side.
+# Width cap of the page. It leaves room for the group grid and the run grid side by side, in the table of
+# sequences and in the role table.
 PAGE_MAX_WIDTH = "1480px"
 
 

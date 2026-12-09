@@ -9,6 +9,7 @@ delivers them.
 import asyncio
 
 import pytest
+from nicegui import ui
 from nicegui.testing import User
 from pyoncatng.widgets.runtable import RunTable
 
@@ -19,12 +20,14 @@ from usansemble.widgets.role_cast_table import (
     EMPTY_CELL_BUTTON_LABEL,
     REMOVE_BUTTON_LABEL,
     REMOVED_MESSAGE,
+    RUN_VIEW_COLUMNS,
     SAMPLE_BUTTON_LABEL,
     SKIPPED_MESSAGE,
     RoleCastTable,
 )
 from usansemble.widgets.role_group_table import GROUP_COLUMNS
 from usansemble.widgets.role_styles import ROLE_ROW_CLASSES, ROW_CLASS
+from usansemble.widgets.runs_selector import PROCESSING_VARIABLES, RESIZABLE_STYLE
 
 
 def _widget(user: User) -> RoleCastTable:
@@ -57,11 +60,11 @@ def _stub_selection(widget: RoleCastTable, rows: list) -> None:
     async def _selected_rows():
         return list(rows)
 
-    widget.table.get_selected_rows = _selected_rows
+    widget.group_table.grid.get_selected_rows = _selected_rows
 
 
 def _grid_roles(widget: RoleCastTable) -> dict[int, tuple[str, str]]:
-    return {row["FirstRun"]: (row["Role"], row["_role"]) for row in widget.table.options["rowData"]}
+    return {row["FirstRun"]: (row["Role"], row["_role"]) for row in widget.group_table.grid.options["rowData"]}
 
 
 def _buttons(widget: RoleCastTable) -> list:
@@ -81,8 +84,8 @@ async def test_role_table_renders(user: User) -> None:
         await user.should_see(label)
 
     widget = _widget(user)
-    assert [column["field"] for column in widget.table.options["columnDefs"]] == list(GROUP_COLUMNS)
-    assert widget.table.options["rowData"] == []
+    assert [column["field"] for column in widget.group_table.grid.options["columnDefs"]] == list(GROUP_COLUMNS)
+    assert widget.group_table.grid.options["rowData"] == []
 
 
 async def test_role_buttons_start_disabled(user: User) -> None:
@@ -117,7 +120,7 @@ async def test_add_runs_shows_every_group_as_a_sample(user: User) -> None:
     # The table lists groups highest first, whatever order they are passed in.
     widget.add_runs([_row(1), _row(2)])
 
-    assert widget.table.options["rowData"] == [
+    assert widget.group_table.grid.options["rowData"] == [
         {
             "FirstRun": 2,
             "Title": "title 2",
@@ -145,7 +148,7 @@ async def test_add_runs_reports_the_runs_outside_any_sequence(user: User) -> Non
 
     widget.add_runs([_measurement_row(1, "outside", first_run=-1), _measurement_row(2, "outside", first_run=-1)])
 
-    assert widget.table.options["rowData"] == []
+    assert widget.group_table.grid.options["rowData"] == []
     await user.should_see(SKIPPED_MESSAGE.format(n=2))
 
 
@@ -172,8 +175,8 @@ async def test_role_button_assigns_the_selection(user: User, role: MeasurementTy
         3: (label, role.value),
     }
     await user.should_see(ASSIGNED_MESSAGE.format(n=2, role=label))
-    # The redraw drops the selection, so the buttons are disabled again.
-    assert _buttons_enabled(widget) == [False] * 4
+    # The selection is kept, so the buttons stay enabled and the run view stays visible.
+    assert _buttons_enabled(widget) == [True] * 4
 
 
 def _measurement_row(run_id: int, title: str, first_run: int | None = None) -> dict:
@@ -269,7 +272,7 @@ async def test_add_runs_again_keeps_every_group_and_clears_the_status(user: User
         2: ("background", "background"),
         1: ("sample", "sample"),
     }
-    assert [row["FirstRun"] for row in widget.table.options["rowData"]] == [3, 2, 1]
+    assert [row["FirstRun"] for row in widget.group_table.grid.options["rowData"]] == [3, 2, 1]
     assert widget._status.visible is False
 
 
@@ -281,7 +284,11 @@ async def test_table_rebuild_disables_the_role_buttons(user: User) -> None:
     widget._on_table_rebuilt()
 
     assert _buttons_enabled(widget) == [False] * 4
-    handlers = [listener.handler for listener in widget.table._event_listeners.values() if listener.type == "gridReady"]
+    handlers = [
+        listener.handler
+        for listener in widget.group_table.grid._event_listeners.values()
+        if listener.type == "gridReady"
+    ]
     assert widget._on_table_rebuilt in handlers
 
 
@@ -367,7 +374,7 @@ async def test_overlapping_remove_clicks_are_ignored(user: User) -> None:
         await release_selection.wait()
         return [_grid_row(1)]
 
-    widget.table.get_selected_rows = _selected_rows
+    widget.group_table.grid.get_selected_rows = _selected_rows
     first_remove = asyncio.create_task(widget._on_remove())
     await selection_started.wait()
 
@@ -410,7 +417,7 @@ async def test_remove_notifies_the_callbacks(user: User) -> None:
 async def test_rows_get_one_class_per_role(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
-    options = widget.table.options
+    options = widget.group_table.grid.options
 
     # Every row carries the table's own class, which scopes the role CSS.
     assert options["rowClass"] == ROW_CLASS
@@ -427,21 +434,21 @@ async def test_rows_get_one_class_per_role(user: User) -> None:
 async def test_row_class_rules_survive_a_redraw(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
-    rules = dict(widget.table.options["rowClassRules"])
+    rules = dict(widget.group_table.grid.options["rowClassRules"])
     widget.add_runs([_row(1)])
     _stub_selection(widget, [_grid_row(1)])
 
     await widget._on_assign(MeasurementType.BACKGROUND)
 
-    assert widget.table.options["rowClassRules"] == rules
-    assert widget.table.options["rowClass"] == ROW_CLASS
-    assert widget.table.options["rowData"][0]["_role"] == "background"
+    assert widget.group_table.grid.options["rowClassRules"] == rules
+    assert widget.group_table.grid.options["rowClass"] == ROW_CLASS
+    assert widget.group_table.grid.options["rowData"][0]["_role"] == "background"
 
 
 async def test_title_and_name_flex_and_the_other_columns_keep_their_width(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
-    options = widget.table.options
+    options = widget.group_table.grid.options
 
     # NiceGUI's fit-to-width strategy overrides flex and widths, so it must be gone.
     assert "autoSizeStrategy" not in options
@@ -462,8 +469,10 @@ async def test_refresh_replaces_rows_without_rebuilding_the_grid(user: User, mon
     grid_calls: list = []
     # update() rebuilds the grid in the browser, discarding the column widths,
     # column order and scroll position the user set.
-    monkeypatch.setattr(widget.table, "update", lambda: updates.append(True))
-    monkeypatch.setattr(widget.table, "run_grid_method", lambda name, *args: grid_calls.append((name, *args)))
+    monkeypatch.setattr(widget.group_table.grid, "update", lambda: updates.append(True))
+    monkeypatch.setattr(
+        widget.group_table.grid, "run_grid_method", lambda name, *args: grid_calls.append((name, *args))
+    )
 
     if action == "assign":
         await widget._on_assign(MeasurementType.BACKGROUND)
@@ -473,8 +482,12 @@ async def test_refresh_replaces_rows_without_rebuilding_the_grid(user: User, mon
         widget.add_runs([_row(3)])
 
     assert updates == []
-    assert grid_calls == [("setGridOption", "rowData", widget.table.options["rowData"]), ("deselectAll",)]
-    assert widget.table.options["rowData"] == widget.cast.group_rows()
+    expected = [("setGridOption", "rowData", widget.group_table.grid.options["rowData"])]
+    # A removal clears the selection, as the removed groups no longer exist; a role change or a fetch keeps it.
+    if action == "remove":
+        expected.append(("deselectAll",))
+    assert grid_calls == expected
+    assert widget.group_table.grid.options["rowData"] == widget.cast.group_rows()
 
 
 async def test_rows_are_identified_by_first_run(user: User) -> None:
@@ -483,4 +496,150 @@ async def test_rows_are_identified_by_first_run(user: User) -> None:
 
     # With row IDs, replacing the row data updates rows in place and keeps the
     # scroll position.
-    assert widget.table.options[":getRowId"] == '(params) => String(params.data["FirstRun"])'
+    assert widget.group_table.grid.options[":getRowId"] == '(params) => String(params.data["FirstRun"])'
+
+
+def _sequence_rows() -> list[dict]:
+    """A sequence of three runs, and another sequence of two runs, as ``RunsSelector`` delivers them."""
+    return [_measurement_row(n, f"scan {n}", first_run=10) for n in (10, 11, 12)] + [
+        _measurement_row(n, f"other {n}", first_run=20) for n in (20, 21)
+    ]
+
+
+def _shown_ids(widget: RoleCastTable) -> list[int]:
+    return [row["ID"] for row in widget.run_table.grid.options["rowData"]]
+
+
+async def _select(widget: RoleCastTable, *keys: int) -> None:
+    """Select the groups with the given keys, as a click in the group grid does."""
+    _stub_selection(widget, [{"FirstRun": key} for key in keys])
+    await widget._on_selection_change()
+
+
+def test_run_view_columns_are_columns_of_the_fetched_rows() -> None:
+    fetched = {"ID", *(name for name, _ in PROCESSING_VARIABLES)}
+    assert set(RUN_VIEW_COLUMNS) <= fetched
+
+
+async def test_both_grids_sit_in_a_splitter_inside_a_resizable_card(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+
+    card = widget._splitter.parent_slot.parent
+    assert isinstance(card, ui.card)
+    # The card has the height of the table and the resize handle of the selector's table card.
+    assert card.style["height"] == "400px"
+    assert card.style["resize"] == "both"
+    assert RESIZABLE_STYLE.startswith("resize: both")
+    assert widget.group_table.parent_slot.parent is widget._splitter
+    assert widget.run_table.parent_slot.parent is widget._splitter
+    # The buttons and the status line are below the card, in the widget.
+    children = list(widget)
+    assert children.index(card) < children.index(widget._buttons_row) < children.index(widget._status)
+
+
+async def test_run_view_is_empty_without_a_selection(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    assert _shown_ids(widget) == []
+
+
+async def test_one_selected_group_shows_its_runs_without_the_group_columns(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    await _select(widget, 10)
+
+    assert _shown_ids(widget) == [12, 11, 10]
+    assert widget.run_table._group_columns_visible is False
+
+
+async def test_several_selected_groups_show_their_runs_with_the_group_columns(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    await _select(widget, 10, 20)
+
+    assert _shown_ids(widget) == [21, 20, 12, 11, 10]
+    assert widget.run_table._group_columns_visible is True
+
+    await _select(widget, 20)
+    assert _shown_ids(widget) == [21, 20]
+    assert widget.run_table._group_columns_visible is False
+
+
+async def test_clearing_the_selection_empties_the_run_view(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    await _select(widget, 10, 20)
+
+    await _select(widget)
+
+    assert _shown_ids(widget) == []
+    assert _buttons_enabled(widget) == [False] * 4
+
+
+async def test_a_selection_of_an_unknown_group_shows_nothing(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    await _select(widget, 99)
+
+    assert _shown_ids(widget) == []
+
+
+async def test_a_role_change_keeps_the_selection_and_recolors_the_run_view(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    await _select(widget, 10, 20)
+    assert {row["_role"] for row in widget.run_table.grid.options["rowData"]} == {"sample"}
+
+    await widget._on_assign(MeasurementType.BACKGROUND)
+
+    roles = {row["ID"]: row["_role"] for row in widget.run_table.grid.options["rowData"]}
+    assert set(roles) == {10, 11, 12, 20, 21}
+    assert set(roles.values()) == {"background"}
+    assert _buttons_enabled(widget) == [True] * 4
+
+
+async def test_a_fetch_keeps_the_selection_and_the_run_view(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    await _select(widget, 10)
+
+    widget.add_runs([_measurement_row(30, "new", first_run=30)])
+
+    assert _shown_ids(widget) == [12, 11, 10]
+    assert _buttons_enabled(widget) == [True] * 4
+
+
+async def test_a_removal_clears_the_selection_and_empties_the_run_view(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    await _select(widget, 10, 20)
+
+    await widget._on_remove()
+
+    assert _shown_ids(widget) == []
+    assert widget.run_table._group_columns_visible is False
+    assert _buttons_enabled(widget) == [False] * 4
+
+
+async def test_a_rebuilt_grid_empties_the_run_view(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    await _select(widget, 10)
+
+    widget._on_table_rebuilt()
+
+    assert _shown_ids(widget) == []

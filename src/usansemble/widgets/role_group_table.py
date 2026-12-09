@@ -83,12 +83,12 @@ class RoleGroupTable(ui.column):
 
     def __init__(self, *, table_height: str = "400px") -> None:
         super().__init__()
-        self.classes("w-full")
+        self.classes("w-full").style(f"height: {table_height}")
         with self:
             self._table = (
                 RunTable(columns=GROUP_COLUMNS, key_column=FIRST_RUN_COLUMN, rows=[])
                 .classes("w-full")
-                .style(f"height: {table_height}")
+                .style("height: 100%")
             )
         self._configure_grid()
 
