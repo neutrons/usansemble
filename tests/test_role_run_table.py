@@ -39,12 +39,17 @@ def test_excluded_must_not_be_given() -> None:
         build_run_column_defs(["ID", "Excluded"], "ID", GROUP_COLUMNS)
 
 
-def test_excluded_shows_a_checkbox_that_is_read_only_for_now() -> None:
+def test_excluded_shows_an_editable_checkbox() -> None:
     excluded = _columns()["Excluded"]
     assert excluded["cellRenderer"] == "agCheckboxCellRenderer"
     assert excluded["cellEditor"] == "agCheckboxCellEditor"
-    assert not excluded.get("editable")
+    assert excluded["editable"] is True
     assert ":comparator" not in excluded
+
+
+def test_the_other_columns_are_not_editable() -> None:
+    columns = _columns()
+    assert [field for field, column in columns.items() if column.get("editable")] == ["Excluded"]
 
 
 def test_every_column_has_a_fixed_width_and_none_flexes() -> None:
@@ -158,3 +163,41 @@ async def test_show_group_columns_sends_nothing_when_the_visibility_does_not_cha
     widget.show_group_columns(True)
 
     assert grid_calls == [("setColumnsVisible", ["FirstRun", "Title"], True)]
+
+
+async def test_update_run_replaces_one_row_in_the_grid_and_in_the_options(user: User, monkeypatch) -> None:
+    await user.open("/role-runs")
+    widget = _widget(user)
+    widget.set_runs([{"ID": 2, "Excluded": True, "_role": "sample"}, {"ID": 1, "Excluded": False, "_role": "sample"}])
+    grid_calls: list = []
+    updates: list = []
+    monkeypatch.setattr(widget.grid, "run_grid_method", lambda name, *args: grid_calls.append((name, *args)))
+    monkeypatch.setattr(widget.grid, "update", lambda: updates.append(True))
+    restored = {"ID": 2, "Excluded": False, "_role": "sample"}
+
+    widget.update_run(restored)
+
+    assert grid_calls == [("applyTransaction", {"update": [restored]})]
+    assert widget.grid.options["rowData"] == [restored, {"ID": 1, "Excluded": False, "_role": "sample"}]
+    assert updates == []
+
+
+class _Event:
+    def __init__(self, field: str, run_id: int, value) -> None:
+        self.args = {"data": {"ID": run_id}, "colId": field, "newValue": value}
+
+
+async def test_exclusion_callback_receives_the_run_and_the_checkbox_value(user: User) -> None:
+    await user.open("/role-runs")
+    widget = _widget(user)
+    seen: list = []
+    widget.on_exclusion_change(lambda run, excluded: seen.append((run, excluded)))
+    (handler,) = [
+        listener.handler for listener in widget.grid._event_listeners.values() if listener.type == "cellValueChanged"
+    ]
+
+    handler(_Event("Excluded", 50452, True))
+    handler(_Event("Title", 50452, "x"))
+    handler(_Event("Excluded", "50451", False))
+
+    assert seen == [(50452, True), (50451, False)]

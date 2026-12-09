@@ -29,6 +29,7 @@ from pyoncatng.widgets.runtable import Row
 
 from usansemble.enums import ROLE_LABELS, MeasurementType
 from usansemble.role_cast import (
+    EXCLUDED_COLUMN,
     FIRST_RUN_COLUMN,
     ID_COLUMN,
     NAME_COLUMN,
@@ -170,6 +171,7 @@ class RoleCastTable(ui.column):
         # gridReady too.
         self._group_table.on_rebuilt(self._on_table_rebuilt)
         self._group_table.on_cell_edit(self._on_cell_edit)
+        self._run_table.on_exclusion_change(self._on_exclusion_change)
 
     # -- state --------------------------------------------------------------
 
@@ -284,4 +286,26 @@ class RoleCastTable(ui.column):
         if stored != value:
             self._group_table.set_cell(key, field, stored)
         self._set_status(DUPLICATE_NAME_MESSAGE.format(name=stored) if duplicate else "")
+        self._notify()
+
+    def _on_exclusion_change(self, run_number: int, excluded: bool) -> None:
+        """Pass the tick of an ``Excluded`` checkbox to the model, and restore the checkbox if it refuses it.
+
+        The model refuses to exclude the last included run of a group. An accepted change updates only its run, so
+        the group grid, the selection and the other runs are untouched.
+        """
+        try:
+            row = self._cast.run_row(run_number)
+        except KeyError:
+            return
+        if row[EXCLUDED_COLUMN] == excluded:
+            return
+        try:
+            self._cast.set_excluded(run_number, excluded)
+        except ValueError as error:
+            self._run_table.update_run(row)
+            self._set_status(str(error))
+            return
+        self._run_table.update_run(self._cast.run_row(run_number))
+        self._set_status("")
         self._notify()

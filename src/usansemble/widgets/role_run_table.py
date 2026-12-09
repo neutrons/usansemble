@@ -11,7 +11,7 @@ the widths that the user dragged and the scroll position are kept.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from nicegui import ui
@@ -66,6 +66,8 @@ def build_run_column_defs(
             del column[":comparator"]
             column["cellRenderer"] = "agCheckboxCellRenderer"
             column["cellEditor"] = "agCheckboxCellEditor"
+            # RunTable makes every column read-only; the checkbox is the one cell that the user can change.
+            column["editable"] = True
         if field in group_columns:
             column["hide"] = True
     return defs
@@ -150,3 +152,27 @@ class RoleRunTable(ui.column):
                 if column["field"] in self._group_columns:
                     column["hide"] = not visible
         self._table.run_grid_method("setColumnsVisible", list(self._group_columns), visible)
+
+    def on_exclusion_change(self, callback: Callable[[int, bool], None]) -> None:
+        """Register ``callback`` to run after the user ticks or unticks an ``Excluded`` checkbox.
+
+        The callback receives the run number and the new value of the checkbox.
+        """
+
+        def handler(event: Any) -> None:
+            if event.args["colId"] == EXCLUDED_COLUMN:
+                callback(int(event.args["data"][self._key_column]), bool(event.args["newValue"]))
+
+        self._table.on("cellValueChanged", handler)
+
+    def update_run(self, row: Row) -> None:
+        """Replace one row of the live grid, and of the rows of the options, with ``row``.
+
+        The grid evaluates the row class rules again for the row, so a change of ``Excluded`` shows in its style.
+        """
+        self._table.run_grid_method("applyTransaction", {"update": [row]})
+        with self._table.props.suspend_updates():
+            rows = self._table.options["rowData"]
+            for index, shown in enumerate(rows):
+                if shown[self._key_column] == row[self._key_column]:
+                    rows[index] = row

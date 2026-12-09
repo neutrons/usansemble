@@ -600,3 +600,18 @@ def test_run_rows_are_copies_and_the_fetched_rows_stay_clean() -> None:
     assert cast.assignments[2].runs[0].row == _row(12, title="cure", first_run=10)
     assert cast.run_rows([10])[0]["Title"] == "cure"
     assert cast.run_rows([10])[0]["Excluded"] is False
+
+
+def test_run_row_is_the_projection_of_one_run() -> None:
+    cast = _sequences()
+    cast.assign([20], MeasurementType.BACKGROUND)
+    cast.set_excluded(21, True)
+
+    assert cast.run_row(21) == {**_row(21, title="empty", first_run=20), "Excluded": True, "_role": "background"}
+    assert cast.run_row("11")["Excluded"] is False
+    assert cast.run_row(11) == cast.run_rows([10])[1]
+
+
+def test_run_row_of_an_unknown_run_raises_key_error() -> None:
+    with pytest.raises(KeyError, match="99"):
+        _sequences().run_row(99)

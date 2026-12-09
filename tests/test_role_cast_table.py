@@ -650,7 +650,9 @@ class _Event:
     """The arguments of a ``cellValueChanged`` event, as the browser sends them."""
 
     def __init__(self, key: int, field: str, value) -> None:
-        self.args = {"data": {"FirstRun": key}, "colId": field, "newValue": value}
+        # The event of the group grid holds the row of a group, and that of the run grid the row of a run.
+        row = {"FirstRun": key, "ID": key}
+        self.args = {"data": row, "colId": field, "newValue": value}
 
 
 def _edit(widget: RoleCastTable, key: int, field: str, value) -> list:
@@ -807,3 +809,99 @@ async def test_an_edit_of_an_unknown_group_or_column_is_ignored(user: User) -> N
     assert _edit(widget, 99, "Name", "x") == []
     assert _edit(widget, 10, "Role", "background") == []
     assert next(a for a in widget.assignments if a.key == 10).role is MeasurementType.SAMPLE
+
+
+def _tick(widget: RoleCastTable, run_number: int, value) -> list:
+    """Make the run grid report the tick of a checkbox, and return the rows that the table sent back to the grid."""
+    updates: list = []
+    widget.run_table.grid.run_grid_method = lambda name, *args: updates.append((name, *args))
+    handlers = [
+        listener.handler
+        for listener in widget.run_table.grid._event_listeners.values()
+        if listener.type == "cellValueChanged"
+    ]
+    assert len(handlers) == 1
+    handlers[0](_Event(run_number, "Excluded", value))
+    return updates
+
+
+def _excluded(widget: RoleCastTable) -> set[int]:
+    return {run.run_number for group in widget.assignments for run in group.runs if run.excluded}
+
+
+async def test_ticking_a_checkbox_excludes_the_run_and_updates_only_its_row(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    await _select(widget, 10)
+    seen: list = []
+    widget.on_assignment_change(seen.append)
+
+    updates = _tick(widget, 11, True)
+
+    assert _excluded(widget) == {11}
+    assert updates == [("applyTransaction", {"update": [widget.cast.run_row(11)]})]
+    assert widget.cast.run_row(11)["Excluded"] is True
+    assert [len(payload) for payload in seen] == [2]
+    # The selection, the buttons and the group grid are untouched.
+    assert _buttons_enabled(widget) == [True] * 4
+    assert _shown_ids(widget) == [12, 11, 10]
+
+
+async def test_unticking_includes_the_run_again(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    _tick(widget, 11, True)
+
+    _tick(widget, 11, False)
+
+    assert _excluded(widget) == set()
+
+
+async def test_the_last_included_run_cannot_be_excluded_and_its_checkbox_is_restored(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    seen: list = []
+    _tick(widget, 11, True)
+    _tick(widget, 12, True)
+    widget.on_assignment_change(seen.append)
+
+    updates = _tick(widget, 10, True)
+
+    assert _excluded(widget) == {11, 12}
+    assert updates == [("applyTransaction", {"update": [widget.cast.run_row(10)]})]
+    assert widget.cast.run_row(10)["Excluded"] is False
+    await user.should_see("A group needs at least one included run.")
+    assert seen == []
+
+
+async def test_a_tick_that_equals_the_model_is_ignored(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    seen: list = []
+    widget.on_assignment_change(seen.append)
+
+    assert _tick(widget, 11, False) == []
+    assert seen == []
+
+
+async def test_a_tick_of_an_unknown_run_is_ignored(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    assert _tick(widget, 99, True) == []
+
+
+async def test_an_excluded_run_is_shown_as_excluded_after_a_change_of_selection(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    _tick(widget, 21, True)
+
+    await _select(widget, 20)
+
+    assert {row["ID"]: row["Excluded"] for row in widget.run_table.grid.options["rowData"]} == {21: True, 20: False}

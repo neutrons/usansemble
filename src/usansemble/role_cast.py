@@ -284,11 +284,31 @@ class RoleCast:
         KeyError
             If a key is not present.
         """
-        return [
-            {**copy.deepcopy(run.row), EXCLUDED_COLUMN: run.excluded, ROLE_VALUE_KEY: group.role.value}
-            for group in self._lookup(keys)
-            for run in group.runs
-        ]
+        return [self._project(group, run) for group in self._lookup(keys) for run in group.runs]
+
+    def run_row(self, run_number: int) -> Row:
+        """The grid row of one run, as :meth:`run_rows` projects it.
+
+        Raises
+        ------
+        KeyError
+            If no group has the run.
+        """
+        group, run = self._find_run(int(run_number))
+        return self._project(group, run)
+
+    @staticmethod
+    def _project(group: GroupAssignment, run: RunRecord) -> Row:
+        """The grid row of a run: a copy of the fetched row with its ``Excluded`` flag and the role of its group."""
+        return {**copy.deepcopy(run.row), EXCLUDED_COLUMN: run.excluded, ROLE_VALUE_KEY: group.role.value}
+
+    def _find_run(self, run_number: int) -> tuple[GroupAssignment, RunRecord]:
+        """The group of a run and the run, or ``KeyError`` if no group has it."""
+        for group in self._groups.values():
+            for run in group.runs:
+                if run.run_number == run_number:
+                    return group, run
+        raise KeyError(run_number)
 
     def set_name(self, key: Hashable, text: str | None) -> bool:
         """Set the name of a group to ``text`` without the spaces around it.
@@ -369,12 +389,7 @@ class RoleCast:
         ValueError
             If the run is the last included run of its group. The flag is unchanged.
         """
-        run_number = int(run_number)
-        for group in self._groups.values():
-            for run in group.runs:
-                if run.run_number == run_number:
-                    if excluded and all(other.excluded for other in group.runs if other is not run):
-                        raise ValueError(LAST_INCLUDED_RUN_ERROR)
-                    run.excluded = excluded
-                    return
-        raise KeyError(run_number)
+        group, run = self._find_run(int(run_number))
+        if excluded and all(other.excluded for other in group.runs if other is not run):
+            raise ValueError(LAST_INCLUDED_RUN_ERROR)
+        run.excluded = excluded
