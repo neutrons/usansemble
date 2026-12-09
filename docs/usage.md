@@ -92,8 +92,8 @@ group, and an excluded run is shown in gray.
 
 The four buttons are enabled only while the group grid has a selection. A
 status line below the buttons reports how many groups were assigned or removed.
-An empty cell has no thickness and always a transmission of 1, so those two
-cells are empty and read-only for it. The values entered earlier are kept, and
+An empty cell has no thickness and always a transmission of 1, so its Thickness
+cell is empty, its Transmission cell shows 1, and both are read-only. The values entered earlier are kept, and
 come back when the role changes again.
 
 Each group row is colored by its role: white for sample, pale amber for

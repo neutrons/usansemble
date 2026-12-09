@@ -96,10 +96,10 @@ def test_the_numeric_cells_are_editable_unless_the_group_is_an_empty_cell(field:
     assert column["cellClassRules"] == {f":{EDITABLE_CELL_CLASS}": column[":editable"]}
 
 
-def test_the_number_editors_carry_the_bounds_as_hints() -> None:
-    columns = _columns()
-    assert columns["Thickness"]["cellEditorParams"] == {"min": 0}
-    assert columns["Transmission"]["cellEditorParams"] == {"min": 0, "max": 1}
+@pytest.mark.parametrize("field", ["Thickness", "Transmission"])
+def test_the_number_editors_have_no_bounds_so_that_the_model_reports_every_refusal(field: str) -> None:
+    # An editor with bounds discards an out-of-range value without an event, and no message would explain it.
+    assert "cellEditorParams" not in _columns()[field]
 
 
 def test_the_other_columns_are_not_editable() -> None:

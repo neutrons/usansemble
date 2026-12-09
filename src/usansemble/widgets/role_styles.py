@@ -32,7 +32,7 @@ CELL_CONTAINERS = ("ag-grid-pinned-left-cells", "ag-grid-scrolling-cells", "ag-g
 
 # The class of a row whose run is excluded, and the muted gray of its text.
 EXCLUDED_ROW_CLASS = "usansemble-excluded"
-EXCLUDED_TEXT_COLOR = "#9e9e9e"
+EXCLUDED_TEXT_COLOR = "#666666"
 
 # The class of a cell that the user can edit, and the underline that marks it.
 EDITABLE_CELL_CLASS = "usansemble-editable-cell"

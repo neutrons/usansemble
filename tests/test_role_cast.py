@@ -388,7 +388,27 @@ def test_set_thickness_accepts_a_finite_number_above_zero(value) -> None:
 
 
 @pytest.mark.parametrize(
-    "value", [0, 0.0, -1, "-0.5", float("nan"), float("inf"), "inf", "nan", "", " ", "abc", None, True, [1], {}, 1j]
+    "value",
+    [
+        0,
+        0.0,
+        -1,
+        "-0.5",
+        float("nan"),
+        float("inf"),
+        "inf",
+        "nan",
+        "",
+        " ",
+        "abc",
+        None,
+        True,
+        [1],
+        {},
+        1j,
+        10**400,
+        -(10**400),
+    ],
 )
 def test_set_thickness_rejects_anything_else_and_keeps_the_value(value) -> None:
     cast = _cast(1)
@@ -413,7 +433,9 @@ def test_set_transmission_accepts_a_number_above_zero_and_at_most_one(value) -> 
     assert _values(cast, 1)[2] == float(value)
 
 
-@pytest.mark.parametrize("value", [0, -0.1, 1.0000001, 1.5, 2, float("nan"), float("inf"), "", "abc", None, False])
+@pytest.mark.parametrize(
+    "value", [0, -0.1, 1.0000001, 1.5, 2, float("nan"), float("inf"), "", "abc", None, False, 10**400]
+)
 def test_set_transmission_rejects_anything_else_and_keeps_the_value(value) -> None:
     cast = _cast(1)
     cast.set_transmission(1, 0.8)

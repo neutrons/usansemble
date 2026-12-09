@@ -54,8 +54,10 @@ NAME_HEADER_TOOLTIP = (
 # The test of the hidden role value is the one that colors the rows.
 NOT_EMPTY_CELL = f"(params) => params.data?.{ROLE_VALUE_KEY} !== {json.dumps(MeasurementType.EMPTY_CELL.value)}"
 
-# The numeric cells accept a number in these bounds. The model is the authority; the bounds only guide the editor.
-NUMBER_EDITORS = {THICKNESS_COLUMN: {"min": 0}, TRANSMISSION_COLUMN: {"min": 0, "max": 1}}
+# The numeric cells use the number editor without bounds. An editor that has bounds discards an out-of-range value
+# without an event, so the model would never report why; without them every typed number reaches the model, which
+# is the authority for the range and restores the cell with a message.
+NUMBER_EDITOR_COLUMNS = (THICKNESS_COLUMN, TRANSMISSION_COLUMN)
 
 COMPARATORS = {
     FIRST_RUN_COLUMN: NUMBER_COMPARATOR,
@@ -89,12 +91,11 @@ def build_group_column_defs() -> list[dict[str, Any]]:
                 headerTooltip=NAME_HEADER_TOOLTIP,
                 cellClass=EDITABLE_CELL_CLASS,
             )
-        elif field in NUMBER_EDITORS:
+        elif field in NUMBER_EDITOR_COLUMNS:
             column.update(
                 {
                     ":editable": NOT_EMPTY_CELL,
                     "cellEditor": "agNumberCellEditor",
-                    "cellEditorParams": NUMBER_EDITORS[field],
                     "cellClassRules": {f":{EDITABLE_CELL_CLASS}": NOT_EMPTY_CELL},
                 }
             )

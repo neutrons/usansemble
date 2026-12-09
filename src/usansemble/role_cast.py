@@ -124,8 +124,8 @@ def _parse_number(value: object) -> float:
         raise ValueError(value)
     try:
         number = float(value.strip() if isinstance(value, str) else value)
-    except TypeError:
-        # A list, a dict or another object that is not a number.
+    except (TypeError, OverflowError):
+        # An object that is not a number, or an integer too large for a float.
         raise ValueError(value) from None
     if not math.isfinite(number):
         raise ValueError(value)
