@@ -12,6 +12,7 @@ from usansemble.widgets.role_styles import (
     ROLE_ROW_CLASSES,
     ROLE_ROW_COLORS,
     ROW_CLASS,
+    SELECTED_ROW_OUTLINE,
     build_excluded_row_class_rule,
     build_row_class_rules,
 )
@@ -31,11 +32,12 @@ def test_role_css_colors_each_role() -> None:
 
 
 def test_role_css_keeps_selected_rows_visible() -> None:
-    # The selection layer is drawn over the role color, scoped to this table.
+    # The selection is a frame, not a fill, so it does not mix with the role color; it is scoped to this table.
     rule = next(line for line in ROLE_CSS.splitlines() if "ag-row-selected" in line)
     assert rule.startswith(f".ag-row.{ROW_CLASS}.ag-row-selected::before {{")
-    assert "background-color: rgba(" in rule
-    assert "!important" in rule
+    assert "background: none !important" in rule
+    assert f"box-shadow: {SELECTED_ROW_OUTLINE}" in rule
+    assert "rgba(" not in rule
 
 
 def test_one_rule_per_role_tests_the_hidden_role_value() -> None:

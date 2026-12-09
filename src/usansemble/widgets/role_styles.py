@@ -24,10 +24,10 @@ ROLE_ROW_COLORS = {
     MeasurementType.BACKGROUND: "#fff8e1",  # pale amber
     MeasurementType.EMPTY_CELL: "#e8f5e9",  # light green
 }
-# AG Grid draws the selection as a translucent layer over the row (a ``::before``
-# pseudo-element), so the role color shows through it. The theme's layer is too
-# faint over a colored row, so a stronger one is used on this table's rows.
-SELECTED_ROW_COLOR = "rgba(25, 118, 210, 0.3)"
+# AG Grid draws the selection as a translucent fill over the row (a ``::before``
+# pseudo-element). A fill mixes with the role color and hides which role the row has,
+# so the fill is removed and the selection is marked by a blue frame inside the row.
+SELECTED_ROW_OUTLINE = "inset 0 0 0 2px #1976d2"
 
 # The class of a row whose run is excluded, and the muted gray of its text.
 EXCLUDED_ROW_CLASS = "usansemble-excluded"
@@ -66,7 +66,7 @@ ROLE_CSS = "\n".join(
     ]
     + [
         f".ag-row.{ROW_CLASS}.ag-row-selected::before {{ "
-        f"background-color: {SELECTED_ROW_COLOR} !important; background-image: none !important; }}",
+        f"background: none !important; box-shadow: {SELECTED_ROW_OUTLINE}; }}",
         f'.ag-row.{ROW_CLASS}.{EXCLUDED_ROW_CLASS} .ag-cell:not([col-id="{EXCLUDED_COLUMN}"]) '
         f"{{ color: {EXCLUDED_TEXT_COLOR}; }}",
         f".ag-row.{ROW_CLASS} .ag-cell.{EDITABLE_CELL_CLASS} {{ box-shadow: {EDITABLE_CELL_MARK}; }}",
