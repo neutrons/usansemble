@@ -27,6 +27,7 @@ from usansemble.role_cast import (
     TITLE_COLUMN,
     TRANSMISSION_COLUMN,
 )
+from usansemble.widgets.grid_rows import set_rows_in_place
 from usansemble.widgets.role_styles import ROLE_CSS, ROW_CLASS, build_row_class_rules
 
 GROUP_COLUMNS = (FIRST_RUN_COLUMN, TITLE_COLUMN, NAME_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
@@ -117,19 +118,8 @@ class RoleGroupTable(ui.column):
         return self._table
 
     def set_rows(self, rows: Sequence[Row]) -> None:
-        """Show ``rows`` in the grid without rebuilding it.
-
-        ``RunTable.set_rows`` goes through NiceGUI's aggrid ``update()``, which destroys and recreates the grid,
-        discarding the column widths, column order and scroll position the user set. Instead, the rows are replaced
-        in the live grid through the AG Grid API; with ``getRowId``, AG Grid updates only the rows that changed.
-        ``options["rowData"]`` is kept in step so a client connecting later (a page reload) builds the grid with the
-        current rows; the options are observed, so the change is made with updates suspended, or it would trigger
-        ``update()`` itself.
-        """
-        rows = list(rows)
-        with self._table.props.suspend_updates():
-            self._table.options["rowData"] = rows
-        self._table.run_grid_method("setGridOption", "rowData", rows)
+        """Show ``rows`` in the grid without rebuilding it, so the user's widths and scroll position are kept."""
+        set_rows_in_place(self._table, rows)
 
     def deselect_all(self) -> None:
         """Deselect every row of the grid, without waiting for the browser."""

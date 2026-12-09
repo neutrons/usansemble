@@ -11,6 +11,7 @@ from nicegui import ui
 from pyoncatng import by_pv
 
 from usansemble.widgets.role_cast_table import RoleCastTable
+from usansemble.widgets.role_run_table import RoleRunTable
 from usansemble.widgets.runs_selector import RunsSelector
 
 
@@ -26,6 +27,12 @@ def roles_page() -> None:
     # The role table needs no ONCat agent; tests feed it rows through add_runs. It groups runs
     # by the FirstRun column, as the application does.
     RoleCastTable(by_pv("FirstRun"))
+
+
+@ui.page("/role-runs")
+def role_runs_page() -> None:
+    # A bare run grid, fed by the tests through set_runs.
+    RoleRunTable(["ID", "FirstRun", "Title", "Start Time", "Total Counts"])
 
 
 @ui.page("/sequences")
