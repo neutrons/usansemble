@@ -24,7 +24,6 @@ in which the grouped table of ``RunsSelector`` opens.
 
 import asyncio
 import functools
-import json
 from collections.abc import Callable, Hashable, Sequence
 from typing import Any
 
@@ -33,22 +32,10 @@ from pyoncatng.widgets.runtable import Row, RunTable
 
 from usansemble.enums import ROLE_LABELS, MeasurementType
 from usansemble.role_cast import (
-    FIRST_RUN_COLUMN,
-    NAME_COLUMN,
-    ROLE_COLUMN,
-    THICKNESS_COLUMN,
-    TITLE_COLUMN,
-    TRANSMISSION_COLUMN,
     GroupAssignment,
     RoleCast,
 )
-from usansemble.widgets.role_styles import ROLE_CSS, ROW_CLASS, build_row_class_rules
-
-COLUMNS = (FIRST_RUN_COLUMN, TITLE_COLUMN, NAME_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
-
-# Relative column widths. Titles and names are long (a USANS title), so these two columns
-# take most of the width; every other column gets a weight of 1.
-COLUMN_FLEX = {TITLE_COLUMN: 2, NAME_COLUMN: 2}
+from usansemble.widgets.role_group_table import RoleGroupTable
 
 # One button per role, in the order they are laid out.
 SAMPLE_BUTTON_LABEL = "Set as Sample"
@@ -92,8 +79,8 @@ class RoleCastTable(ui.column):
 
     @property
     def table(self) -> RunTable:
-        """The embedded run table."""
-        return self._table
+        """The grid of the groups."""
+        return self._group_table.grid
 
     @property
     def cast(self) -> RoleCast:
@@ -134,12 +121,7 @@ class RoleCastTable(ui.column):
     def _build_ui(self) -> None:
         self.classes("w-full")
         with self:
-            self._table = (
-                RunTable(columns=COLUMNS, key_column=FIRST_RUN_COLUMN, rows=[])
-                .classes("w-full")
-                .style(f"height: {self._table_height}")
-            )
-            self._configure_grid()
+            self._group_table = RoleGroupTable(table_height=self._table_height)
             with ui.row().classes("items-center") as self._buttons_row:
                 self._role_buttons = {
                     role: ui.button(label, on_click=functools.partial(self._on_assign, role))
@@ -149,58 +131,23 @@ class RoleCastTable(ui.column):
             self._status = ui.label("").classes("text-xs text-gray-500")
         self._set_status("")
         self._set_selection_buttons_enabled(False)
-        self._table.on_selection_change(self._on_selection_change)
+        self._group_table.on_selection_change(self._on_selection_change)
         # NiceGUI rebuilds the grid when it is first shown, when the page is
         # reloaded, and on any aggrid update(); a rebuild drops the selection
         # without a selectionChanged event, so the buttons are reset on
         # gridReady too.
-        self._table.on("gridReady", self._on_table_rebuilt)
-
-    def _configure_grid(self) -> None:
-        """Set the column widths and the role row colors on the grid options.
-
-        :meth:`_refresh` replaces only ``rowData``, so these options stay in
-        place across every refresh.
-        """
-        ui.add_css(ROLE_CSS)
-        options = self._table.options
-        # NiceGUI fits the columns to the grid width in equal shares unless a
-        # column uses flex, and that strategy overrides flex; drop it so the
-        # flex weights apply.
-        options.pop("autoSizeStrategy", None)
-        for column in options["columnDefs"]:
-            column["flex"] = COLUMN_FLEX.get(column["field"], 1)
-            if column["field"] == NAME_COLUMN:
-                column["tooltipField"] = NAME_COLUMN
-        options["rowClass"] = ROW_CLASS
-        # Identifying rows by run number lets AG Grid update the changed rows
-        # in place when the row data is replaced, keeping the scroll position.
-        options[":getRowId"] = f"(params) => String(params.data[{json.dumps(FIRST_RUN_COLUMN)}])"
-        options["rowClassRules"] = build_row_class_rules()
-        self._table.update()
+        self._group_table.on_rebuilt(self._on_table_rebuilt)
 
     # -- state --------------------------------------------------------------
 
     def _refresh(self) -> None:
         """Show the model's rows in the grid without rebuilding it.
 
-        ``RunTable.set_rows`` goes through NiceGUI's aggrid ``update()``, which
-        destroys and recreates the grid, discarding the column widths, column
-        order and scroll position the user set. Instead, the rows are replaced
-        in the live grid through the AG Grid API; with ``getRowId``, AG Grid
-        updates only the rows that changed. ``options["rowData"]`` is
-        kept in step so a client connecting later (a page reload) builds the
-        grid with the current rows; the options are observed, so the change is
-        made with updates suspended, or it would trigger ``update()`` itself.
-
         An in-place update keeps the selection, so it is cleared explicitly:
-        after any button, no run is selected and the buttons are disabled.
+        after any button, no group is selected and the buttons are disabled.
         """
-        rows = self._cast.group_rows()
-        with self._table.props.suspend_updates():
-            self._table.options["rowData"] = rows
-        self._table.run_grid_method("setGridOption", "rowData", rows)
-        self._table.run_grid_method("deselectAll")
+        self._group_table.set_rows(self._cast.group_rows())
+        self._group_table.deselect_all()
         self._set_selection_buttons_enabled(False)
 
     def _notify(self) -> None:
@@ -225,8 +172,7 @@ class RoleCastTable(ui.column):
 
     async def _on_selection_change(self, _event: Any = None) -> None:
         """Enable the buttons only while the table has a selection."""
-        rows = await self._table.get_selected_rows()
-        self._set_selection_buttons_enabled(bool(rows))
+        self._set_selection_buttons_enabled(bool(await self._group_table.selected_keys()))
 
     def _on_table_rebuilt(self, _event: Any = None) -> None:
         """Disable the buttons whenever the grid is rebuilt."""
@@ -237,12 +183,12 @@ class RoleCastTable(ui.column):
         if self._selection_action_lock.locked():
             return
         async with self._selection_action_lock:
-            rows = await self._table.get_selected_rows()
-            if not rows:
+            keys = await self._group_table.selected_keys()
+            if not keys:
                 # Reaching here means the enabled state was stale, so correct it.
                 self._set_selection_buttons_enabled(False)
                 return
-            assigned = self._cast.assign((row[FIRST_RUN_COLUMN] for row in rows), role)
+            assigned = self._cast.assign(keys, role)
             self._refresh()
             self._set_status(ASSIGNED_MESSAGE.format(n=len(assigned), role=ROLE_LABELS[role]))
             self._notify()
@@ -252,12 +198,12 @@ class RoleCastTable(ui.column):
         if self._selection_action_lock.locked():
             return
         async with self._selection_action_lock:
-            rows = await self._table.get_selected_rows()
-            if not rows:
+            keys = await self._group_table.selected_keys()
+            if not keys:
                 # Reaching here means the enabled state was stale, so correct it.
                 self._set_selection_buttons_enabled(False)
                 return
-            removed = self._cast.remove(row[FIRST_RUN_COLUMN] for row in rows)
+            removed = self._cast.remove(keys)
             self._refresh()
             self._set_status(REMOVED_MESSAGE.format(n=len(removed)))
             self._notify()

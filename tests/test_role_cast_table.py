@@ -16,7 +16,6 @@ from usansemble.enums import ROLE_LABELS, MeasurementType
 from usansemble.widgets.role_cast_table import (
     ASSIGNED_MESSAGE,
     BACKGROUND_BUTTON_LABEL,
-    COLUMNS,
     EMPTY_CELL_BUTTON_LABEL,
     REMOVE_BUTTON_LABEL,
     REMOVED_MESSAGE,
@@ -24,6 +23,7 @@ from usansemble.widgets.role_cast_table import (
     SKIPPED_MESSAGE,
     RoleCastTable,
 )
+from usansemble.widgets.role_group_table import GROUP_COLUMNS
 from usansemble.widgets.role_styles import ROLE_ROW_CLASSES, ROW_CLASS
 
 
@@ -81,7 +81,7 @@ async def test_role_table_renders(user: User) -> None:
         await user.should_see(label)
 
     widget = _widget(user)
-    assert [column["field"] for column in widget.table.options["columnDefs"]] == list(COLUMNS)
+    assert [column["field"] for column in widget.table.options["columnDefs"]] == list(GROUP_COLUMNS)
     assert widget.table.options["rowData"] == []
 
 
@@ -438,17 +438,18 @@ async def test_row_class_rules_survive_a_redraw(user: User) -> None:
     assert widget.table.options["rowData"][0]["_role"] == "background"
 
 
-async def test_title_and_name_columns_take_most_of_the_width(user: User) -> None:
+async def test_title_and_name_flex_and_the_other_columns_keep_their_width(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
     options = widget.table.options
 
-    # NiceGUI's fit-to-width strategy overrides flex, so it must be gone.
+    # NiceGUI's fit-to-width strategy overrides flex and widths, so it must be gone.
     assert "autoSizeStrategy" not in options
-    flex = {column["field"]: column["flex"] for column in options["columnDefs"]}
-    assert flex == {"FirstRun": 1, "Title": 2, "Name": 2, "Role": 1, "Thickness": 1, "Transmission": 1}
-    name = next(column for column in options["columnDefs"] if column["field"] == "Name")
-    assert name["tooltipField"] == "Name"
+    columns = {column["field"]: column for column in options["columnDefs"]}
+    assert {field for field, column in columns.items() if "flex" in column} == {"Title", "Name"}
+    assert all("width" in column for field, column in columns.items() if field not in ("Title", "Name"))
+    assert columns["Name"]["tooltipField"] == "Name"
+    assert columns["Thickness"]["headerName"] == "Thickness (cm)"
 
 
 @pytest.mark.parametrize("action", ["assign", "remove", "add_runs"])
