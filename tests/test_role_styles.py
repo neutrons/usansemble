@@ -5,6 +5,7 @@ The styles are built by pure functions, so these tests need no ``user`` fixture.
 
 from usansemble.enums import MeasurementType
 from usansemble.widgets.role_styles import (
+    CELL_CONTAINERS,
     EDITABLE_CELL_CLASS,
     EXCLUDED_ROW_CLASS,
     EXCLUDED_TEXT_COLOR,
@@ -31,13 +32,15 @@ def test_role_css_colors_each_role() -> None:
         )
 
 
-def test_role_css_keeps_selected_rows_visible() -> None:
-    # The selection is a frame, not a fill, so it does not mix with the role color; it is scoped to this table.
-    rule = next(line for line in ROLE_CSS.splitlines() if "ag-row-selected" in line)
-    assert rule.startswith(f".ag-row.{ROW_CLASS}.ag-row-selected::before {{")
-    assert "background: none !important" in rule
-    assert f"box-shadow: {SELECTED_ROW_OUTLINE}" in rule
-    assert "rgba(" not in rule
+def test_role_css_marks_a_selected_row_with_a_frame_and_no_fill() -> None:
+    # AG Grid fills the cell containers of a selected row; the fill would mix with the role color, so it is removed
+    # there and the row gets a frame. Both rules are scoped to this table.
+    lines = [line for line in ROLE_CSS.splitlines() if "ag-row-selected" in line]
+    fill = next(line for line in lines if "::before" in line)
+    for container in CELL_CONTAINERS:
+        assert f".ag-row.{ROW_CLASS}.ag-row-selected .{container}::before" in fill
+    assert fill.endswith("{ background: none !important; }")
+    assert f".ag-row.{ROW_CLASS}.ag-row-selected {{ box-shadow: {SELECTED_ROW_OUTLINE}; }}" in lines
 
 
 def test_one_rule_per_role_tests_the_hidden_role_value() -> None:
