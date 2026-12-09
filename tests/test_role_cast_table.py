@@ -17,6 +17,7 @@ from usansemble.enums import ROLE_LABELS, MeasurementType
 from usansemble.widgets.role_cast_table import (
     ASSIGNED_MESSAGE,
     BACKGROUND_BUTTON_LABEL,
+    DUPLICATE_NAME_MESSAGE,
     EMPTY_CELL_BUTTON_LABEL,
     REMOVE_BUTTON_LABEL,
     REMOVED_MESSAGE,
@@ -643,3 +644,166 @@ async def test_a_rebuilt_grid_empties_the_run_view(user: User) -> None:
     widget._on_table_rebuilt()
 
     assert _shown_ids(widget) == []
+
+
+class _Event:
+    """The arguments of a ``cellValueChanged`` event, as the browser sends them."""
+
+    def __init__(self, key: int, field: str, value) -> None:
+        self.args = {"data": {"FirstRun": key}, "colId": field, "newValue": value}
+
+
+def _edit(widget: RoleCastTable, key: int, field: str, value) -> list:
+    """Make the grid report an edit, and return the cells that the table wrote back to the grid."""
+    writes: list = []
+    widget.group_table.grid.run_row_method = lambda row_id, name, *args: writes.append((row_id, name, *args))
+    handlers = [
+        listener.handler
+        for listener in widget.group_table.grid._event_listeners.values()
+        if listener.type == "cellValueChanged"
+    ]
+    assert len(handlers) == 1
+    handlers[0](_Event(key, field, value))
+    return writes
+
+
+def _cell(widget: RoleCastTable, key: int, field: str):
+    return next(row[field] for row in widget.group_table.grid.options["rowData"] if row["FirstRun"] == key)
+
+
+async def test_editing_ends_when_a_cell_loses_focus(user: User) -> None:
+    await user.open("/roles")
+    assert _widget(user).group_table.grid.options["stopEditingWhenCellsLoseFocus"] is True
+
+
+async def test_an_accepted_edit_updates_only_the_model_and_keeps_the_selection(user: User, monkeypatch) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    await _select(widget, 10)
+    seen: list = []
+    widget.on_assignment_change(seen.append)
+    grid_calls: list = []
+    monkeypatch.setattr(widget.group_table.grid, "run_grid_method", lambda name, *args: grid_calls.append(name))
+
+    writes = _edit(widget, 10, "Thickness", 0.35)
+
+    assert writes == []
+    assert grid_calls == []
+    assert next(a for a in widget.assignments if a.key == 10).thickness == 0.35
+    assert [len(payload) for payload in seen] == [2]
+    assert _buttons_enabled(widget) == [True] * 4
+    assert _shown_ids(widget) == [12, 11, 10]
+
+
+async def test_a_transmission_edit_is_stored(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    _edit(widget, 20, "Transmission", 0.8)
+
+    assert next(a for a in widget.assignments if a.key == 20).transmission == 0.8
+
+
+@pytest.mark.parametrize("value", [0, -1, "abc", None, float("nan")])
+async def test_a_rejected_thickness_is_restored_with_a_message(user: User, value) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    seen: list = []
+    widget.on_assignment_change(seen.append)
+
+    writes = _edit(widget, 10, "Thickness", value)
+
+    assert writes == [("10", "setDataValue", "Thickness", 0.1)]
+    assert _cell(widget, 10, "Thickness") == 0.1
+    assert next(a for a in widget.assignments if a.key == 10).thickness == 0.1
+    await user.should_see("Thickness must be a number greater than 0.")
+    assert seen == []
+
+
+async def test_a_transmission_above_one_is_rejected_and_restored(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    writes = _edit(widget, 10, "Transmission", 1.5)
+
+    assert writes == [("10", "setDataValue", "Transmission", 1.0)]
+    await user.should_see("Transmission must be a number greater than 0 and at most 1.")
+
+
+async def test_an_edit_of_an_empty_cell_is_refused_and_restored(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    widget.cast.assign([10], MeasurementType.EMPTY_CELL)
+    widget.add_runs([])
+
+    writes = _edit(widget, 10, "Thickness", 0.5)
+
+    assert writes == [("10", "setDataValue", "Thickness", None)]
+    await user.should_see("An empty cell has no thickness")
+
+
+async def test_a_name_is_trimmed_and_written_back(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    writes = _edit(widget, 10, "Name", "  my sample ")
+
+    assert writes == [("10", "setDataValue", "Name", "my sample")]
+    assert _cell(widget, 10, "Name") == "my sample"
+    assert next(a for a in widget.assignments if a.key == 10).name == "my sample"
+
+
+async def test_an_empty_name_returns_to_the_title(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    _edit(widget, 10, "Name", "other")
+
+    writes = _edit(widget, 10, "Name", "")
+
+    assert writes == [("10", "setDataValue", "Name", "scan 10")]
+    assert next(a for a in widget.assignments if a.key == 10).name == "scan 10"
+
+
+async def test_a_name_used_by_another_group_is_accepted_with_a_warning(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    seen: list = []
+    widget.on_assignment_change(seen.append)
+
+    writes = _edit(widget, 20, "Name", "scan 10")
+
+    assert writes == []
+    assert next(a for a in widget.assignments if a.key == 20).name == "scan 10"
+    await user.should_see(DUPLICATE_NAME_MESSAGE.format(name="scan 10"))
+    assert len(seen) == 1
+
+
+async def test_the_write_back_of_a_restored_cell_is_ignored(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+    seen: list = []
+    widget.on_assignment_change(seen.append)
+
+    # The grid reports the value that the model already holds: nothing changes, nothing is notified.
+    assert _edit(widget, 10, "Thickness", 0.1) == []
+    assert _edit(widget, 10, "Name", "scan 10") == []
+    assert seen == []
+
+
+async def test_an_edit_of_an_unknown_group_or_column_is_ignored(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+    widget.add_runs(_sequence_rows())
+
+    assert _edit(widget, 99, "Name", "x") == []
+    assert _edit(widget, 10, "Role", "background") == []
+    assert next(a for a in widget.assignments if a.key == 10).role is MeasurementType.SAMPLE

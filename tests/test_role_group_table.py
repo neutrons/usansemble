@@ -10,8 +10,10 @@ from usansemble.widgets.role_group_table import (
     FIXED_WIDTHS,
     FLEX_COLUMN,
     GROUP_COLUMNS,
+    NAME_HEADER_TOOLTIP,
     build_group_column_defs,
 )
+from usansemble.widgets.role_styles import EDITABLE_CELL_CLASS
 
 
 def _columns() -> dict[str, dict]:
@@ -74,8 +76,35 @@ def test_numbers_sort_as_numbers_and_text_as_text() -> None:
     }
 
 
-def test_only_the_name_shows_a_tooltip_and_no_cell_is_editable_yet() -> None:
+def test_name_is_editable_and_explains_how_a_name_is_taken() -> None:
+    name = _columns()["Name"]
+    assert name["editable"] is True
+    assert name["headerTooltip"] == NAME_HEADER_TOOLTIP
+    assert name["tooltipField"] == "Name"
+    assert name["cellClass"] == EDITABLE_CELL_CLASS
+    for rule in ("starts as the title", "empty name returns to the title", "spaces around", "another group"):
+        assert rule in NAME_HEADER_TOOLTIP
+
+
+@pytest.mark.parametrize("field", ["Thickness", "Transmission"])
+def test_the_numeric_cells_are_editable_unless_the_group_is_an_empty_cell(field: str) -> None:
+    column = _columns()[field]
+    assert "editable" not in column
+    assert column[":editable"] == '(params) => params.data?._role !== "empty_cell"'
+    assert column["cellEditor"] == "agNumberCellEditor"
+    # Only the cells that can be edited carry the mark of an editable cell.
+    assert column["cellClassRules"] == {f":{EDITABLE_CELL_CLASS}": column[":editable"]}
+
+
+def test_the_number_editors_carry_the_bounds_as_hints() -> None:
     columns = _columns()
-    assert columns["Name"]["tooltipField"] == "Name"
-    assert [field for field, column in columns.items() if "tooltipField" in column] == ["Name"]
-    assert not any(column.get("editable") for column in columns.values())
+    assert columns["Thickness"]["cellEditorParams"] == {"min": 0}
+    assert columns["Transmission"]["cellEditorParams"] == {"min": 0, "max": 1}
+
+
+def test_the_other_columns_are_not_editable() -> None:
+    columns = _columns()
+    for field in ("FirstRun", "Title", "Role"):
+        assert not columns[field].get("editable")
+        assert ":editable" not in columns[field]
+        assert "cellClass" not in columns[field]

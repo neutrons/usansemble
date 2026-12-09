@@ -28,7 +28,16 @@ from nicegui import ui
 from pyoncatng.widgets.runtable import Row
 
 from usansemble.enums import ROLE_LABELS, MeasurementType
-from usansemble.role_cast import FIRST_RUN_COLUMN, ID_COLUMN, TITLE_COLUMN, GroupAssignment, RoleCast
+from usansemble.role_cast import (
+    FIRST_RUN_COLUMN,
+    ID_COLUMN,
+    NAME_COLUMN,
+    THICKNESS_COLUMN,
+    TITLE_COLUMN,
+    TRANSMISSION_COLUMN,
+    GroupAssignment,
+    RoleCast,
+)
 from usansemble.widgets.role_group_table import RoleGroupTable
 from usansemble.widgets.role_run_table import RoleRunTable
 from usansemble.widgets.runs_selector import RESIZABLE_STYLE
@@ -56,6 +65,7 @@ REMOVE_BUTTON_LABEL = "Remove Groups"
 ASSIGNED_MESSAGE = "Assigned {n} group(s) as {role}."
 REMOVED_MESSAGE = "Removed {n} group(s)."
 SKIPPED_MESSAGE = "Skipped {n} run(s) outside any sequence."
+DUPLICATE_NAME_MESSAGE = 'The name "{name}" is also used by another group.'
 
 
 class RoleCastTable(ui.column):
@@ -159,6 +169,7 @@ class RoleCastTable(ui.column):
         # without a selectionChanged event, so the buttons are reset on
         # gridReady too.
         self._group_table.on_rebuilt(self._on_table_rebuilt)
+        self._group_table.on_cell_edit(self._on_cell_edit)
 
     # -- state --------------------------------------------------------------
 
@@ -246,3 +257,31 @@ class RoleCastTable(ui.column):
             self._refresh(clear_selection=True)
             self._set_status(REMOVED_MESSAGE.format(n=len(removed)))
             self._notify()
+
+    def _on_cell_edit(self, key: Hashable, field: str, value: Any) -> None:
+        """Pass an edit of a cell to the model, and restore the cell if the model refuses it.
+
+        The model validates every value. An accepted value updates only its cell, so the selection, the scroll
+        position and the run view are kept; the cell is written again only when the model stored the value
+        differently from the typed one (a name without the spaces around it, or one that returned to the title).
+        A change that equals what the model holds, such as the write-back of a restored cell, is ignored.
+        """
+        setters = {
+            NAME_COLUMN: self._cast.set_name,
+            THICKNESS_COLUMN: self._cast.set_thickness,
+            TRANSMISSION_COLUMN: self._cast.set_transmission,
+        }
+        shown = next((row for row in self._cast.group_rows() if row[FIRST_RUN_COLUMN] == key), None)
+        if shown is None or field not in setters or shown[field] == value:
+            return
+        try:
+            duplicate = setters[field](key, value)
+        except ValueError as error:
+            self._group_table.set_cell(key, field, shown[field])
+            self._set_status(str(error))
+            return
+        stored = next(row for row in self._cast.group_rows() if row[FIRST_RUN_COLUMN] == key)[field]
+        if stored != value:
+            self._group_table.set_cell(key, field, stored)
+        self._set_status(DUPLICATE_NAME_MESSAGE.format(name=stored) if duplicate else "")
+        self._notify()

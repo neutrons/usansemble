@@ -19,16 +19,18 @@ from nicegui import ui
 from pyoncatng.widgets.runtable import Row, RunTable
 from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR
 
+from usansemble.enums import MeasurementType
 from usansemble.role_cast import (
     FIRST_RUN_COLUMN,
     NAME_COLUMN,
     ROLE_COLUMN,
+    ROLE_VALUE_KEY,
     THICKNESS_COLUMN,
     TITLE_COLUMN,
     TRANSMISSION_COLUMN,
 )
 from usansemble.widgets.grid_rows import set_rows_in_place
-from usansemble.widgets.role_styles import ROLE_CSS, ROW_CLASS, build_row_class_rules
+from usansemble.widgets.role_styles import EDITABLE_CELL_CLASS, ROLE_CSS, ROW_CLASS, build_row_class_rules
 
 GROUP_COLUMNS = (FIRST_RUN_COLUMN, TITLE_COLUMN, NAME_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
 
@@ -41,6 +43,19 @@ FIXED_WIDTHS = {FIRST_RUN_COLUMN: 110, ROLE_COLUMN: 130, THICKNESS_COLUMN: 140, 
 # The flexible columns, which share the free width between a minimum and a maximum width, in pixels.
 FLEX_COLUMN = {"flex": 1, "minWidth": 160, "maxWidth": 420}
 FLEX_COLUMNS = (TITLE_COLUMN, NAME_COLUMN)
+
+# The tooltip of the header of the Name column, which states how a name is taken.
+NAME_HEADER_TOOLTIP = (
+    "The name starts as the title. An empty name returns to the title, and the spaces around a name are removed. "
+    "A name that another group has is allowed, and is flagged."
+)
+
+# An empty cell has no thickness and always has a transmission of 1, so those two cells are not editable for it.
+# The test of the hidden role value is the one that colors the rows.
+NOT_EMPTY_CELL = f"(params) => params.data?.{ROLE_VALUE_KEY} !== {json.dumps(MeasurementType.EMPTY_CELL.value)}"
+
+# The numeric cells accept a number in these bounds. The model is the authority; the bounds only guide the editor.
+NUMBER_EDITORS = {THICKNESS_COLUMN: {"min": 0}, TRANSMISSION_COLUMN: {"min": 0, "max": 1}}
 
 COMPARATORS = {
     FIRST_RUN_COLUMN: NUMBER_COMPARATOR,
@@ -68,7 +83,21 @@ def build_group_column_defs() -> list[dict[str, Any]]:
         else:
             column["width"] = FIXED_WIDTHS[field]
         if field == NAME_COLUMN:
-            column["tooltipField"] = NAME_COLUMN
+            column.update(
+                editable=True,
+                tooltipField=NAME_COLUMN,
+                headerTooltip=NAME_HEADER_TOOLTIP,
+                cellClass=EDITABLE_CELL_CLASS,
+            )
+        elif field in NUMBER_EDITORS:
+            column.update(
+                {
+                    ":editable": NOT_EMPTY_CELL,
+                    "cellEditor": "agNumberCellEditor",
+                    "cellEditorParams": NUMBER_EDITORS[field],
+                    "cellClassRules": {f":{EDITABLE_CELL_CLASS}": NOT_EMPTY_CELL},
+                }
+            )
     return defs
 
 
@@ -108,6 +137,8 @@ class RoleGroupTable(ui.column):
         # replaced, keeping the scroll position.
         options[":getRowId"] = f"(params) => String(params.data[{json.dumps(FIRST_RUN_COLUMN)}])"
         options["rowClassRules"] = build_row_class_rules()
+        # An edit ends, and is sent, when the cell loses focus as well as on Enter.
+        options["stopEditingWhenCellsLoseFocus"] = True
         self._table.update()
 
     # -- public surface -----------------------------------------------------
@@ -140,3 +171,23 @@ class RoleGroupTable(ui.column):
         ``update()``; a rebuild drops the selection without a ``selectionChanged`` event.
         """
         self._table.on("gridReady", callback)
+
+    def on_cell_edit(self, callback: Callable[[Any, str, Any], None]) -> None:
+        """Register ``callback`` to run after the user edits a cell.
+
+        The callback receives the ``FirstRun`` key of the row, the field of the column and the new value. It is also
+        called for a change that :meth:`set_cell` makes, with the value that the model already has.
+        """
+
+        def handler(event: Any) -> None:
+            callback(event.args["data"][FIRST_RUN_COLUMN], event.args["colId"], event.args["newValue"])
+
+        self._table.on("cellValueChanged", handler)
+
+    def set_cell(self, key: Any, field: str, value: Any) -> None:
+        """Put ``value`` in one cell of the live grid, and in the rows of the options, without touching the rest."""
+        self._table.run_row_method(str(key), "setDataValue", field, value)
+        with self._table.props.suspend_updates():
+            for row in self._table.options["rowData"]:
+                if row[FIRST_RUN_COLUMN] == key:
+                    row[field] = value
