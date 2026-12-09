@@ -122,7 +122,11 @@ def _parse_number(value: object) -> float:
     """
     if value is None or isinstance(value, bool):
         raise ValueError(value)
-    number = float(value.strip() if isinstance(value, str) else value)
+    try:
+        number = float(value.strip() if isinstance(value, str) else value)
+    except TypeError:
+        # A list, a dict or another object that is not a number.
+        raise ValueError(value) from None
     if not math.isfinite(number):
         raise ValueError(value)
     return number

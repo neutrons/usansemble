@@ -388,7 +388,7 @@ def test_set_thickness_accepts_a_finite_number_above_zero(value) -> None:
 
 
 @pytest.mark.parametrize(
-    "value", [0, 0.0, -1, "-0.5", float("nan"), float("inf"), "inf", "nan", "", " ", "abc", None, True]
+    "value", [0, 0.0, -1, "-0.5", float("nan"), float("inf"), "inf", "nan", "", " ", "abc", None, True, [1], {}, 1j]
 )
 def test_set_thickness_rejects_anything_else_and_keeps_the_value(value) -> None:
     cast = _cast(1)

@@ -692,6 +692,8 @@ async def test_an_accepted_edit_updates_only_the_model_and_keeps_the_selection(u
 
     assert writes == []
     assert grid_calls == []
+    # The rows of the options hold the value too, so a page reload shows it.
+    assert _cell(widget, 10, "Thickness") == 0.35
     assert next(a for a in widget.assignments if a.key == 10).thickness == 0.35
     assert [len(payload) for payload in seen] == [2]
     assert _buttons_enabled(widget) == [True] * 4
@@ -783,6 +785,7 @@ async def test_a_name_used_by_another_group_is_accepted_with_a_warning(user: Use
     writes = _edit(widget, 20, "Name", "scan 10")
 
     assert writes == []
+    assert _cell(widget, 20, "Name") == "scan 10"
     assert next(a for a in widget.assignments if a.key == 20).name == "scan 10"
     await user.should_see(DUPLICATE_NAME_MESSAGE.format(name="scan 10"))
     assert len(seen) == 1

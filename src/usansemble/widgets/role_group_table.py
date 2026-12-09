@@ -187,6 +187,14 @@ class RoleGroupTable(ui.column):
     def set_cell(self, key: Any, field: str, value: Any) -> None:
         """Put ``value`` in one cell of the live grid, and in the rows of the options, without touching the rest."""
         self._table.run_row_method(str(key), "setDataValue", field, value)
+        self.store_cell(key, field, value)
+
+    def store_cell(self, key: Any, field: str, value: Any) -> None:
+        """Put ``value`` in one cell of the rows of the options only.
+
+        It keeps the rows that a client connecting later builds its grid from in step with a cell that the user
+        edited in the live grid, which already shows the value.
+        """
         with self._table.props.suspend_updates():
             for row in self._table.options["rowData"]:
                 if row[FIRST_RUN_COLUMN] == key:

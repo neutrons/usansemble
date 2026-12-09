@@ -131,8 +131,9 @@ class RoleCastTable(ui.column):
     def on_assignment_change(self, callback: Callable[[list[GroupAssignment]], None]) -> None:
         """Register a callback fired with the assignments after every change.
 
-        It fires after :meth:`add_runs` and after each button click. Each
-        callback receives its own deep copy of the assignments. Callbacks are
+        It fires after :meth:`add_runs`, after each button click, after an accepted edit of a Name, a Thickness or a
+        Transmission, and after an accepted change of an ``Excluded`` checkbox. Each callback receives its own deep
+        copy of the assignments. Callbacks are
         synchronous, matching ``RunsSelector.on_runs_fetched``.
         """
         self._callbacks.append(callback)
@@ -264,20 +265,22 @@ class RoleCastTable(ui.column):
         """Pass an edit of a cell to the model, and restore the cell if the model refuses it.
 
         The model validates every value. An accepted value updates only its cell, so the selection, the scroll
-        position and the run view are kept; the cell is written again only when the model stored the value
-        differently from the typed one (a name without the spaces around it, or one that returned to the title).
-        A change that equals what the model holds, such as the write-back of a restored cell, is ignored.
+        position and the run view are kept. The rows of the options always take the stored value, so that a page
+        reload shows it. The live cell is written again only when the model stored the value differently from the
+        typed one (a name without the spaces around it, or one that returned to the title). A change that equals
+        what the model holds, such as the write-back of a restored cell, is ignored.
         """
-        setters = {
-            NAME_COLUMN: self._cast.set_name,
-            THICKNESS_COLUMN: self._cast.set_thickness,
-            TRANSMISSION_COLUMN: self._cast.set_transmission,
-        }
         shown = next((row for row in self._cast.group_rows() if row[FIRST_RUN_COLUMN] == key), None)
-        if shown is None or field not in setters or shown[field] == value:
+        if shown is None or field not in (NAME_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN) or shown[field] == value:
             return
+        duplicate = False
         try:
-            duplicate = setters[field](key, value)
+            if field == NAME_COLUMN:
+                duplicate = self._cast.set_name(key, value)
+            elif field == THICKNESS_COLUMN:
+                self._cast.set_thickness(key, value)
+            else:
+                self._cast.set_transmission(key, value)
         except ValueError as error:
             self._group_table.set_cell(key, field, shown[field])
             self._set_status(str(error))
@@ -285,6 +288,8 @@ class RoleCastTable(ui.column):
         stored = next(row for row in self._cast.group_rows() if row[FIRST_RUN_COLUMN] == key)[field]
         if stored != value:
             self._group_table.set_cell(key, field, stored)
+        else:
+            self._group_table.store_cell(key, field, stored)
         self._set_status(DUPLICATE_NAME_MESSAGE.format(name=stored) if duplicate else "")
         self._notify()
 
