@@ -25,6 +25,7 @@ from usansemble.widgets.role_cast_table import (
     ROLE_ROW_COLORS,
     ROW_CLASS,
     SAMPLE_BUTTON_LABEL,
+    SKIPPED_MESSAGE,
     RoleCastTable,
 )
 
@@ -46,7 +47,7 @@ def _row(run_id: int) -> dict:
 
 def _grid_row(run_id: int) -> dict:
     """A role table row, as the selection reads it back from the grid."""
-    return {"ID": run_id, "Name": f"title {run_id}", "Role": "sample", "_role": "sample"}
+    return {"FirstRun": run_id, "Name": f"title {run_id}", "Role": "sample", "_role": "sample"}
 
 
 def _stub_selection(widget: RoleCastTable, rows: list) -> None:
@@ -63,11 +64,11 @@ def _stub_selection(widget: RoleCastTable, rows: list) -> None:
 
 
 def _grid_roles(widget: RoleCastTable) -> dict[int, tuple[str, str]]:
-    return {row["ID"]: (row["Role"], row["_role"]) for row in widget.table.options["rowData"]}
+    return {row["FirstRun"]: (row["Role"], row["_role"]) for row in widget.table.options["rowData"]}
 
 
 def _buttons(widget: RoleCastTable) -> list:
-    """The three role buttons followed by **Remove Runs**."""
+    """The three role buttons followed by **Remove Groups**."""
     return [*widget._role_buttons.values(), widget._remove_button]
 
 
@@ -112,33 +113,43 @@ async def test_role_buttons_follow_the_selection(user: User) -> None:
     assert _buttons_enabled(widget) == [False] * 4
 
 
-async def test_add_runs_shows_every_run_as_a_sample(user: User) -> None:
+async def test_add_runs_shows_every_group_as_a_sample(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
 
-    # The table lists runs highest first, whatever order they are passed in.
+    # The table lists groups highest first, whatever order they are passed in.
     widget.add_runs([_row(1), _row(2)])
 
     assert widget.table.options["rowData"] == [
         {
-            "ID": 2,
+            "FirstRun": 2,
+            "Title": "title 2",
             "Name": "title 2",
-            "Group": 2,
             "Role": "sample",
-            "Thickness": None,
-            "Transmission": None,
+            "Thickness": 0.1,
+            "Transmission": 1.0,
             "_role": "sample",
         },
         {
-            "ID": 1,
+            "FirstRun": 1,
+            "Title": "title 1",
             "Name": "title 1",
-            "Group": 1,
             "Role": "sample",
-            "Thickness": None,
-            "Transmission": None,
+            "Thickness": 0.1,
+            "Transmission": 1.0,
             "_role": "sample",
         },
     ]
+
+
+async def test_add_runs_reports_the_runs_outside_any_sequence(user: User) -> None:
+    await user.open("/roles")
+    widget = _widget(user)
+
+    widget.add_runs([_measurement_row(1, "outside", first_run=-1), _measurement_row(2, "outside", first_run=-1)])
+
+    assert widget.table.options["rowData"] == []
+    await user.should_see(SKIPPED_MESSAGE.format(n=2))
 
 
 @pytest.mark.parametrize(
@@ -185,27 +196,27 @@ def _measurement_row(run_id: int, title: str, first_run: int | None = None) -> d
         (MeasurementType.SAMPLE, "sample"),
     ],
 )
-async def test_role_button_assigns_every_run_of_the_selected_group(
+async def test_role_button_assigns_the_selected_group_with_all_its_runs(
     user: User, role: MeasurementType, label: str
 ) -> None:
     await user.open("/roles")
     widget = _widget(user)
-    # Runs as recorded in IPTS-38077: a run outside any sequence and a sequence of five runs.
+    # Runs as recorded in IPTS-38077: a sequence of five runs and a run that starts another sequence.
     widget.add_runs(
-        [_measurement_row(50386, "outside", first_run=-1)]
+        [_measurement_row(50386, "other", first_run=50386)]
         + [_measurement_row(n, f"scan {n}", first_run=50387) for n in range(50387, 50392)]
     )
     # Start from a role other than the one assigned, so SAMPLE is tested too.
     other = MeasurementType.BACKGROUND if role is MeasurementType.SAMPLE else MeasurementType.SAMPLE
     widget.cast.assign([50386, 50387], other)
-    _stub_selection(widget, [{"ID": 50390, "Name": "scan 50390"}])
+    _stub_selection(widget, [{"FirstRun": 50387, "Name": "scan 50387"}])
 
     await widget._on_assign(role)
 
     roles = _grid_roles(widget)
-    assert roles[50386] == (ROLE_LABELS[other], other.value)
-    assert {roles[n] for n in range(50387, 50392)} == {(label, role.value)}
-    await user.should_see(ASSIGNED_MESSAGE.format(n=5, role=label))
+    assert roles == {50387: (label, role.value), 50386: (ROLE_LABELS[other], other.value)}
+    assert {assignment.role for assignment in widget.assignments if assignment.key == 50387} == {role}
+    await user.should_see(ASSIGNED_MESSAGE.format(n=1, role=label))
 
 
 async def test_role_button_click_is_wired(user: User) -> None:
@@ -246,14 +257,14 @@ async def test_assign_without_a_selection_changes_nothing(user: User) -> None:
     assert _buttons_enabled(widget) == [False] * 4
 
 
-async def test_add_runs_again_keeps_every_run_and_clears_the_status(user: User) -> None:
+async def test_add_runs_again_keeps_every_group_and_clears_the_status(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
     widget.add_runs([_row(1), _row(2)])
     _stub_selection(widget, [_grid_row(2)])
     await widget._on_assign(MeasurementType.BACKGROUND)
 
-    # Run 1 is not in this fetch, but a fetch only adds runs.
+    # Group 1 is not in this fetch, but a fetch only adds groups.
     widget.add_runs([_row(2), _row(3)])
 
     assert _grid_roles(widget) == {
@@ -261,7 +272,7 @@ async def test_add_runs_again_keeps_every_run_and_clears_the_status(user: User) 
         2: ("background", "background"),
         1: ("sample", "sample"),
     }
-    assert [row["ID"] for row in widget.table.options["rowData"]] == [3, 2, 1]
+    assert [row["FirstRun"] for row in widget.table.options["rowData"]] == [3, 2, 1]
     assert widget._status.visible is False
 
 
@@ -311,19 +322,22 @@ async def test_assignments_are_copies(user: User) -> None:
     assert widget.cast.assignments[0].role is MeasurementType.SAMPLE
 
 
-async def test_remove_button_removes_only_the_selected_runs(user: User) -> None:
+async def test_remove_button_removes_the_selected_groups_with_their_runs(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
-    # The sequence of five runs recorded in IPTS-38077.
-    widget.add_runs([_measurement_row(n, f"scan {n}", first_run=50387) for n in range(50387, 50392)])
-    widget.cast.assign([50387], MeasurementType.BACKGROUND)
-    _stub_selection(widget, [{"ID": 50391, "Name": "scan 50391"}, {"ID": 50389, "Name": "scan 50389"}])
+    # The sequence of five runs recorded in IPTS-38077, and two single-run sequences.
+    widget.add_runs(
+        [_measurement_row(n, f"scan {n}", first_run=50387) for n in range(50387, 50392)]
+        + [_measurement_row(50380, "a"), _measurement_row(50381, "b")]
+    )
+    widget.cast.assign([50380], MeasurementType.BACKGROUND)
+    _stub_selection(widget, [{"FirstRun": 50387, "Name": "scan 50387"}, {"FirstRun": 50381, "Name": "b"}])
     await widget._on_selection_change()
 
     await widget._on_remove()
 
-    # The rest of the group stays, with its role.
-    assert _grid_roles(widget) == {n: ("background", "background") for n in (50390, 50388, 50387)}
+    assert _grid_roles(widget) == {50380: ("background", "background")}
+    assert widget.assignments[0].key == 50380
     await user.should_see(REMOVED_MESSAGE.format(n=2))
     assert _buttons_enabled(widget) == [False] * 4
 
@@ -393,7 +407,7 @@ async def test_remove_notifies_the_callbacks(user: User) -> None:
 
     await widget._on_remove()
 
-    assert [[a.run_number for a in payload] for payload in seen] == [[1]]
+    assert [[a.key for a in payload] for payload in seen] == [[1]]
 
 
 async def test_rows_get_one_class_per_role(user: User) -> None:
@@ -448,7 +462,7 @@ def test_role_css_keeps_selected_rows_visible() -> None:
     assert "!important" in rule
 
 
-async def test_name_column_takes_most_of_the_width(user: User) -> None:
+async def test_title_and_name_columns_take_most_of_the_width(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
     options = widget.table.options
@@ -456,7 +470,7 @@ async def test_name_column_takes_most_of_the_width(user: User) -> None:
     # NiceGUI's fit-to-width strategy overrides flex, so it must be gone.
     assert "autoSizeStrategy" not in options
     flex = {column["field"]: column["flex"] for column in options["columnDefs"]}
-    assert flex == {"ID": 1, "Name": 3, "Group": 1, "Role": 1, "Thickness": 1, "Transmission": 1}
+    assert flex == {"FirstRun": 1, "Title": 2, "Name": 2, "Role": 1, "Thickness": 1, "Transmission": 1}
     name = next(column for column in options["columnDefs"] if column["field"] == "Name")
     assert name["tooltipField"] == "Name"
 
@@ -483,13 +497,13 @@ async def test_refresh_replaces_rows_without_rebuilding_the_grid(user: User, mon
 
     assert updates == []
     assert grid_calls == [("setGridOption", "rowData", widget.table.options["rowData"]), ("deselectAll",)]
-    assert widget.table.options["rowData"] == widget.cast.as_rows()
+    assert widget.table.options["rowData"] == widget.cast.group_rows()
 
 
-async def test_rows_are_identified_by_run_number(user: User) -> None:
+async def test_rows_are_identified_by_first_run(user: User) -> None:
     await user.open("/roles")
     widget = _widget(user)
 
     # With row IDs, replacing the row data updates rows in place and keeps the
     # scroll position.
-    assert widget.table.options[":getRowId"] == '(params) => String(params.data["ID"])'
+    assert widget.table.options[":getRowId"] == '(params) => String(params.data["FirstRun"])'

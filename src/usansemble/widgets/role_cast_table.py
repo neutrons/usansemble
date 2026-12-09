@@ -1,27 +1,25 @@
-"""A NiceGUI widget for assigning a role to each fetched run.
+"""A NiceGUI widget for assigning a role to each fetched group of runs.
 
-``RoleCastTable`` collects the runs captured by **Fetch Runs** in a pyoncatng
-:class:`~pyoncatng.widgets.runtable.RunTable`. Each fetch adds its runs to the
-table; runs already there are kept. A new run starts as a sample, or with the
-role of the runs of its group. The user selects any subset of rows and
-clicks **Set as Sample**, **Set as Background** or **Set as Empty Cell** to
-reassign them. A role button reassigns every run of the group of a selected
-run, since the runs of one USANS measurement share a group. **Remove Runs**
-removes only the selected runs. The buttons are enabled only while the table
-holds a selection.
+``RoleCastTable`` collects the groups of the runs captured by **Fetch Runs** in a pyoncatng
+:class:`~pyoncatng.widgets.runtable.RunTable`, one row per group. Each fetch adds the groups
+that are not in the table yet; groups already there are kept as they are. A new group starts as a sample.
+The user selects any subset of rows and clicks **Set as Sample**, **Set as Background** or **Set as Empty Cell**
+to reassign them. **Remove Groups** removes the selected groups, with all their runs. The buttons are
+enabled only while the table holds a selection. Runs outside any sequence are not added; a status line
+reports how many were skipped.
 
 Each row is colored by its role: white for sample, pale amber for background,
 light green for empty cell. AG Grid's ``rowClassRules`` give a row one CSS class
 per role, testing the hidden ``_role`` value rather than the display label, and
-:data:`ROLE_CSS` colors those classes. The Name column is given most of the
-table width, and shows the full name in a tooltip.
+:data:`ROLE_CSS` colors those classes. The Title and Name columns are given most of the table width,
+and Name shows the full name in a tooltip.
 
 A :class:`~usansemble.role_cast.RoleCast` is the single source of truth: the grid
-is a view of it, refreshed from :meth:`RoleCast.as_rows` after every change. A
+is a view of it, refreshed from :meth:`RoleCast.group_rows` after every change. A
 refresh replaces only the grid's rows, so column widths, column order and the
 scroll position set by the user are kept; it drops the selection, and the
-buttons are disabled again. Runs are listed by decreasing run number, as
-``RunsSelector`` sorts the runs it fetches.
+buttons are disabled again. Groups are listed by decreasing first run, the order
+in which the grouped table of ``RunsSelector`` opens.
 """
 
 import asyncio
@@ -35,22 +33,22 @@ from pyoncatng.widgets.runtable import Row, RunTable
 
 from usansemble.enums import ROLE_LABELS, MeasurementType
 from usansemble.role_cast import (
-    GROUP_COLUMN,
-    ID_COLUMN,
+    FIRST_RUN_COLUMN,
     NAME_COLUMN,
     ROLE_COLUMN,
     ROLE_VALUE_KEY,
     THICKNESS_COLUMN,
+    TITLE_COLUMN,
     TRANSMISSION_COLUMN,
+    GroupAssignment,
     RoleCast,
-    RunAssignment,
 )
 
-COLUMNS = (ID_COLUMN, NAME_COLUMN, GROUP_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
+COLUMNS = (FIRST_RUN_COLUMN, TITLE_COLUMN, NAME_COLUMN, ROLE_COLUMN, THICKNESS_COLUMN, TRANSMISSION_COLUMN)
 
-# Relative column widths. Names are long (a USANS title), so the Name column
-# takes most of the width; every other column gets a weight of 1.
-COLUMN_FLEX = {NAME_COLUMN: 3}
+# Relative column widths. Titles and names are long (a USANS title), so these two columns
+# take most of the width; every other column gets a weight of 1.
+COLUMN_FLEX = {TITLE_COLUMN: 2, NAME_COLUMN: 2}
 
 # CSS classes: one on every row of this table, so the styles below cannot reach
 # another grid, and one per role, set by ``rowClassRules``.
@@ -107,14 +105,15 @@ ROLE_BUTTON_LABELS = {
     MeasurementType.EMPTY_CELL: EMPTY_CELL_BUTTON_LABEL,
 }
 
-REMOVE_BUTTON_LABEL = "Remove Runs"
+REMOVE_BUTTON_LABEL = "Remove Groups"
 
-ASSIGNED_MESSAGE = "Assigned {n} run(s) as {role}."
-REMOVED_MESSAGE = "Removed {n} run(s)."
+ASSIGNED_MESSAGE = "Assigned {n} group(s) as {role}."
+REMOVED_MESSAGE = "Removed {n} group(s)."
+SKIPPED_MESSAGE = "Skipped {n} run(s) outside any sequence."
 
 
 class RoleCastTable(ui.column):
-    """A table of fetched runs, with buttons assigning a role to the selected ones.
+    """A table of fetched groups of runs, with buttons assigning a role to the selected ones.
 
     Params
     ------
@@ -130,7 +129,7 @@ class RoleCastTable(ui.column):
         super().__init__()
         self._table_height = table_height
         self._cast = RoleCast(grouping_function)
-        self._callbacks: list[Callable[[list[RunAssignment]], None]] = []
+        self._callbacks: list[Callable[[list[GroupAssignment]], None]] = []
         self._selection_action_lock = asyncio.Lock()
         self._build_ui()
 
@@ -151,22 +150,22 @@ class RoleCastTable(ui.column):
         return self._cast
 
     @property
-    def assignments(self) -> list[RunAssignment]:
-        """Deep copies of the current assignments, by decreasing run number."""
+    def assignments(self) -> list[GroupAssignment]:
+        """Deep copies of the current group assignments, by decreasing key."""
         return self._cast.assignments
 
     def add_runs(self, rows: Sequence[Row]) -> None:
-        """Add the runs in ``rows`` to the table, keeping the runs already shown.
+        """Add the groups of the runs in ``rows`` to the table, keeping the groups already shown.
 
         Takes the rows :meth:`RunsSelector.on_runs_fetched` delivers, so it can
         be registered directly as that callback.
         """
-        self._cast.add_runs(rows)
+        added = self._cast.add_runs(rows)
         self._refresh()
-        self._set_status("")
+        self._set_status(SKIPPED_MESSAGE.format(n=added.skipped) if added.skipped else "")
         self._notify()
 
-    def on_assignment_change(self, callback: Callable[[list[RunAssignment]], None]) -> None:
+    def on_assignment_change(self, callback: Callable[[list[GroupAssignment]], None]) -> None:
         """Register a callback fired with the assignments after every change.
 
         It fires after :meth:`add_runs` and after each button click. Each
@@ -181,7 +180,7 @@ class RoleCastTable(ui.column):
         self.classes("w-full")
         with self:
             self._table = (
-                RunTable(columns=COLUMNS, key_column=ID_COLUMN, rows=[])
+                RunTable(columns=COLUMNS, key_column=FIRST_RUN_COLUMN, rows=[])
                 .classes("w-full")
                 .style(f"height: {self._table_height}")
             )
@@ -221,7 +220,7 @@ class RoleCastTable(ui.column):
         options["rowClass"] = ROW_CLASS
         # Identifying rows by run number lets AG Grid update the changed rows
         # in place when the row data is replaced, keeping the scroll position.
-        options[":getRowId"] = f"(params) => String(params.data[{json.dumps(ID_COLUMN)}])"
+        options[":getRowId"] = f"(params) => String(params.data[{json.dumps(FIRST_RUN_COLUMN)}])"
         options["rowClassRules"] = build_row_class_rules()
         self._table.update()
 
@@ -242,7 +241,7 @@ class RoleCastTable(ui.column):
         An in-place update keeps the selection, so it is cleared explicitly:
         after any button, no run is selected and the buttons are disabled.
         """
-        rows = self._cast.as_rows()
+        rows = self._cast.group_rows()
         with self._table.props.suspend_updates():
             self._table.options["rowData"] = rows
         self._table.run_grid_method("setGridOption", "rowData", rows)
@@ -259,7 +258,7 @@ class RoleCastTable(ui.column):
         self._status.set_visibility(bool(text))
 
     def _set_selection_buttons_enabled(self, enabled: bool) -> None:
-        """Enable or disable the role buttons and **Remove Runs** together.
+        """Enable or disable the role buttons and **Remove Groups** together.
 
         Every button acts on the selection, so they are enabled and disabled
         as one.
@@ -279,7 +278,7 @@ class RoleCastTable(ui.column):
         self._set_selection_buttons_enabled(False)
 
     async def _on_assign(self, role: MeasurementType, _event: Any = None) -> None:
-        """Give ``role`` to every run of the group of a selected run."""
+        """Give ``role`` to the selected groups."""
         if self._selection_action_lock.locked():
             return
         async with self._selection_action_lock:
@@ -288,13 +287,13 @@ class RoleCastTable(ui.column):
                 # Reaching here means the enabled state was stale, so correct it.
                 self._set_selection_buttons_enabled(False)
                 return
-            assigned = self._cast.assign((row[ID_COLUMN] for row in rows), role)
+            assigned = self._cast.assign((row[FIRST_RUN_COLUMN] for row in rows), role)
             self._refresh()
             self._set_status(ASSIGNED_MESSAGE.format(n=len(assigned), role=ROLE_LABELS[role]))
             self._notify()
 
     async def _on_remove(self, _event: Any = None) -> None:
-        """Remove the selected runs, and only those, and redraw the table."""
+        """Remove the selected groups, with all their runs, and redraw the table."""
         if self._selection_action_lock.locked():
             return
         async with self._selection_action_lock:
@@ -303,7 +302,7 @@ class RoleCastTable(ui.column):
                 # Reaching here means the enabled state was stale, so correct it.
                 self._set_selection_buttons_enabled(False)
                 return
-            removed = self._cast.remove(row[ID_COLUMN] for row in rows)
+            removed = self._cast.remove(row[FIRST_RUN_COLUMN] for row in rows)
             self._refresh()
             self._set_status(REMOVED_MESSAGE.format(n=len(removed)))
             self._notify()
